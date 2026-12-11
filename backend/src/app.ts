@@ -1,0 +1,79 @@
+import express from 'express';
+import cors from 'cors';
+import helmet from 'helmet';
+import { env } from './config/env';
+import { errorHandler } from './middleware/errorHandler';
+import { authRouter, meRouter } from './routes/auth.routes';
+import { coreRouter } from './routes/core.routes';
+import { modulesRouter } from './routes/modules.routes';
+import { openApiSpec } from './openapi';
+
+export function createApp() {
+  const app = express();
+
+  app.use(
+    helmet({
+      contentSecurityPolicy: false,
+    })
+  );
+  app.use(
+    cors({
+      origin: (origin, cb) => {
+        if (!origin) return cb(null, true);
+        if (
+          origin === env.FRONTEND_URL ||
+          origin.endsWith('.vercel.app') ||
+          origin.startsWith('http://localhost:')
+        ) {
+          return cb(null, true);
+        }
+        return cb(null, false);
+      },
+      credentials: true,
+    })
+  );
+  app.use(express.json({ limit: '2mb' }));
+
+  app.get('/api/health', (_req, res) => {
+    res.json({
+      success: true,
+      data: {
+        status: 'ok',
+        service: 'lifeos-api',
+        timestamp: new Date().toISOString(),
+      },
+    });
+  });
+
+  app.get('/api/docs.json', (_req, res) => {
+    res.json(openApiSpec);
+  });
+
+  app.get('/api/docs', (_req, res) => {
+    res.type('html').send(`<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <title>LifeOS API Docs</title>
+    <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
+  </head>
+  <body>
+    <div id="swagger-ui"></div>
+    <script src="https://unpkg.com/swagger-ui-dist@5/swagger-ui-bundle.js"></script>
+    <script>
+      window.onload = () => {
+        SwaggerUIBundle({ url: '/api/docs.json', dom_id: '#swagger-ui' });
+      };
+    </script>
+  </body>
+</html>`);
+  });
+
+  app.use('/api/auth', authRouter);
+  app.use('/api/me', meRouter);
+  app.use('/api', coreRouter);
+  app.use('/api', modulesRouter);
+
+  app.use(errorHandler);
+  return app;
+}

@@ -1,0 +1,449 @@
+generator client {
+  provider      = "prisma-client-js"
+  binaryTargets = ["native", "rhel-openssl-3.0.x"]
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+enum GoalStatus {
+  ACTIVE
+  COMPLETED
+  ARCHIVED
+}
+
+enum TaskPriority {
+  LOW
+  MEDIUM
+  HIGH
+  URGENT
+}
+
+enum TaskStatus {
+  TODO
+  IN_PROGRESS
+  DONE
+}
+
+enum HabitFrequency {
+  DAILY
+  WEEKLY
+  CUSTOM
+}
+
+enum HabitLogStatus {
+  DONE
+  REST
+  SKIPPED
+}
+
+enum AccountType {
+  CASH
+  BANK
+  CARD
+  WALLET
+}
+
+enum CategoryType {
+  INCOME
+  EXPENSE
+}
+
+enum TransactionType {
+  INCOME
+  EXPENSE
+}
+
+enum InsightSource {
+  RULE
+  AI
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  passwordHash    String    @map("password_hash")
+  name            String
+  timezone        String    @default("Asia/Kolkata")
+  currency        String    @default("INR")
+  locale          String    @default("en-IN")
+  emailVerifiedAt DateTime? @map("email_verified_at")
+  consentAccepted Boolean   @default(true) @map("consent_accepted")
+  createdAt       DateTime  @default(now()) @map("created_at")
+  updatedAt       DateTime  @updatedAt @map("updated_at")
+
+  settings           UserSettings?
+  refreshTokens      RefreshToken[]
+  verificationTokens VerificationToken[]
+  goals              Goal[]
+  tasks              Task[]
+  habits             Habit[]
+  accounts           Account[]
+  categories         Category[]
+  transactions       Transaction[]
+  budgets            Budget[]
+  healthLogs         HealthLog[]
+  journalEntries     JournalEntry[]
+  reviews            Review[]
+  documents          Document[]
+  reminders          Reminder[]
+  notifications      Notification[]
+  insights           Insight[]
+  auditLogs          AuditLog[]
+
+  @@map("users")
+}
+
+model UserSettings {
+  userId             String   @id @map("user_id")
+  theme              String   @default("system")
+  quietHoursStart    String?  @default("22:00") @map("quiet_hours_start")
+  quietHoursEnd      String?  @default("07:00") @map("quiet_hours_end")
+  notifyEmail        Boolean  @default(true) @map("notify_email")
+  notifyPush         Boolean  @default(true) @map("notify_push")
+  notifyInApp        Boolean  @default(true) @map("notify_in_app")
+  aiEnabled          Boolean  @default(false) @map("ai_enabled")
+  lifeScoreWeights   Json?    @map("life_score_weights")
+  updatedAt          DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@map("user_settings")
+}
+
+model RefreshToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  revokedAt DateTime? @map("revoked_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("refresh_tokens")
+}
+
+model VerificationToken {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  type      String    // EMAIL_VERIFY | PASSWORD_RESET
+  tokenHash String    @unique @map("token_hash")
+  expiresAt DateTime  @map("expires_at")
+  usedAt    DateTime? @map("used_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, type])
+  @@map("verification_tokens")
+}
+
+model Goal {
+  id          String     @id @default(cuid())
+  userId      String     @map("user_id")
+  title       String
+  description String?    @db.Text
+  category    String     @default("Growth")
+  targetDate  DateTime?  @map("target_date")
+  targetAmount Decimal?  @map("target_amount") @db.Decimal(14, 2)
+  currentAmount Decimal? @default(0) @map("current_amount") @db.Decimal(14, 2)
+  status      GoalStatus @default(ACTIVE)
+  progressPct Int        @default(0) @map("progress_pct")
+  createdAt   DateTime   @default(now()) @map("created_at")
+  updatedAt   DateTime   @updatedAt @map("updated_at")
+
+  user       User        @relation(fields: [userId], references: [id], onDelete: Cascade)
+  milestones Milestone[]
+  tasks      Task[]
+  habits     Habit[]
+
+  @@index([userId, status])
+  @@map("goals")
+}
+
+model Milestone {
+  id        String    @id @default(cuid())
+  goalId    String    @map("goal_id")
+  title     String
+  dueDate   DateTime? @map("due_date")
+  done      Boolean   @default(false)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  goal Goal @relation(fields: [goalId], references: [id], onDelete: Cascade)
+
+  @@index([goalId])
+  @@map("milestones")
+}
+
+model Task {
+  id             String       @id @default(cuid())
+  userId         String       @map("user_id")
+  goalId         String?      @map("goal_id")
+  parentTaskId   String?      @map("parent_task_id")
+  title          String
+  notes          String?      @db.Text
+  dueAt          DateTime?    @map("due_at")
+  priority       TaskPriority @default(MEDIUM)
+  status         TaskStatus   @default(TODO)
+  tags           Json?
+  recurrenceRule String?      @map("recurrence_rule") // NONE | DAILY | WEEKLY | MONTHLY
+  isTopPriority  Boolean      @default(false) @map("is_top_priority")
+  completedAt    DateTime?    @map("completed_at")
+  deletedAt      DateTime?    @map("deleted_at")
+  createdAt      DateTime     @default(now()) @map("created_at")
+  updatedAt      DateTime     @updatedAt @map("updated_at")
+
+  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal       Goal?  @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  parentTask Task?  @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subtasks   Task[] @relation("TaskSubtasks")
+
+  @@index([userId, status, dueAt])
+  @@index([goalId])
+  @@map("tasks")
+}
+
+model Habit {
+  id           String         @id @default(cuid())
+  userId       String         @map("user_id")
+  goalId       String?        @map("goal_id")
+  title        String
+  frequency    HabitFrequency @default(DAILY)
+  customDays   Json?          @map("custom_days") // e.g., [1,3,5] for Mon/Wed/Fri
+  reminderTime String?        @map("reminder_time") // HH:mm
+  active       Boolean        @default(true)
+  createdAt    DateTime       @default(now()) @map("created_at")
+  updatedAt    DateTime       @updatedAt @map("updated_at")
+
+  user User       @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal Goal?      @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  logs HabitLog[]
+
+  @@index([userId, active])
+  @@index([goalId])
+  @@map("habits")
+}
+
+model HabitLog {
+  id        String         @id @default(cuid())
+  habitId   String         @map("habit_id")
+  logDate   DateTime       @map("log_date") @db.Date
+  status    HabitLogStatus @default(DONE)
+  createdAt DateTime       @default(now()) @map("created_at")
+
+  habit Habit @relation(fields: [habitId], references: [id], onDelete: Cascade)
+
+  @@unique([habitId, logDate])
+  @@index([logDate])
+  @@map("habit_logs")
+}
+
+model Account {
+  id             String      @id @default(cuid())
+  userId         String      @map("user_id")
+  name           String
+  type           AccountType @default(BANK)
+  openingBalance Decimal     @default(0) @map("opening_balance") @db.Decimal(14, 2)
+  createdAt      DateTime    @default(now()) @map("created_at")
+  updatedAt      DateTime    @updatedAt @map("updated_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  transactions Transaction[]
+
+  @@index([userId])
+  @@map("accounts")
+}
+
+model Category {
+  id        String       @id @default(cuid())
+  userId    String       @map("user_id")
+  name      String
+  type      CategoryType
+  parentId  String?      @map("parent_id")
+  createdAt DateTime     @default(now()) @map("created_at")
+
+  user         User          @relation(fields: [userId], references: [id], onDelete: Cascade)
+  parent       Category?     @relation("CategoryHierarchy", fields: [parentId], references: [id], onDelete: SetNull)
+  children     Category[]    @relation("CategoryHierarchy")
+  transactions Transaction[]
+  budgets      Budget[]
+
+  @@index([userId, type])
+  @@map("categories")
+}
+
+model Transaction {
+  id          String          @id @default(cuid())
+  userId      String          @map("user_id")
+  accountId   String          @map("account_id")
+  categoryId  String          @map("category_id")
+  amount      Decimal         @db.Decimal(14, 2)
+  type        TransactionType
+  txnDate     DateTime        @map("txn_date") @db.Date
+  notes       String?         @db.Text
+  recurringId String?         @map("recurring_id")
+  deletedAt   DateTime?       @map("deleted_at")
+  createdAt   DateTime        @default(now()) @map("created_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  account  Account  @relation(fields: [accountId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Restrict)
+
+  @@index([userId, txnDate])
+  @@index([categoryId])
+  @@map("transactions")
+}
+
+model Budget {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  categoryId  String   @map("category_id")
+  month       String   // YYYY-MM
+  limitAmount Decimal  @map("limit_amount") @db.Decimal(14, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user     User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+  category Category @relation(fields: [categoryId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, categoryId, month])
+  @@index([userId, month])
+  @@map("budgets")
+}
+
+model HealthLog {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  logDate     DateTime @map("log_date") @db.Date
+  sleepHours  Decimal? @map("sleep_hours") @db.Decimal(4, 2)
+  mood        Int?     // 1-5
+  energy      Int?     // 1-5
+  exerciseMin Int?     @map("exercise_min")
+  waterMl     Int?     @map("water_ml")
+  weight      Decimal? @db.Decimal(5, 2)
+  createdAt   DateTime @default(now()) @map("created_at")
+  updatedAt   DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, logDate])
+  @@index([userId, logDate])
+  @@map("health_logs")
+}
+
+model JournalEntry {
+  id               String   @id @default(cuid())
+  userId           String   @map("user_id")
+  entryDate        DateTime @map("entry_date") @db.Date
+  title            String?
+  prompt           String?
+  contentEncrypted String   @map("content_encrypted") @db.Text
+  mood             String?
+  tags             Json?
+  createdAt        DateTime @default(now()) @map("created_at")
+  updatedAt        DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, entryDate])
+  @@map("journal_entries")
+}
+
+model Review {
+  id             String   @id @default(cuid())
+  userId         String   @map("user_id")
+  weekStart      DateTime @map("week_start") @db.Date
+  summaryJson    Json     @map("summary_json")
+  reflections    Json?
+  nextPriorities Json?    @map("next_priorities")
+  createdAt      DateTime @default(now()) @map("created_at")
+  updatedAt      DateTime @updatedAt @map("updated_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@unique([userId, weekStart])
+  @@index([userId, weekStart])
+  @@map("reviews")
+}
+
+model Document {
+  id             String    @id @default(cuid())
+  userId         String    @map("user_id")
+  title          String
+  category       String
+  documentNumber String?   @map("document_number")
+  mimeType       String    @map("mime_type")
+  sizeBytes      Int       @map("size_bytes")
+  fileKey        String    @map("file_key")
+  expiryDate     DateTime? @map("expiry_date") @db.Date
+  createdAt      DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, expiryDate])
+  @@map("documents")
+}
+
+model Reminder {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  refType   String    @map("ref_type") // TASK | HABIT | DOCUMENT | BILL | CUSTOM
+  refId     String?   @map("ref_id")
+  title     String
+  remindAt  DateTime  @map("remind_at")
+  channel   String    @default("BOTH") // IN_APP | EMAIL | BOTH
+  sentAt    DateTime? @map("sent_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, remindAt, sentAt])
+  @@map("reminders")
+}
+
+model Notification {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  type      String
+  title     String
+  body      String    @db.Text
+  readAt    DateTime? @map("read_at")
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, readAt, createdAt])
+  @@map("notifications")
+}
+
+model Insight {
+  id        String        @id @default(cuid())
+  userId    String        @map("user_id")
+  type      String
+  text      String        @db.Text
+  source    InsightSource @default(RULE)
+  createdAt DateTime      @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@map("insights")
+}
+
+model AuditLog {
+  id        String   @id @default(cuid())
+  userId    String?  @map("user_id")
+  action    String
+  ip        String?
+  metadata  Json?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User? @relation(fields: [userId], references: [id], onDelete: SetNull)
+
+  @@index([userId, createdAt])
+  @@map("audit_logs")
+}

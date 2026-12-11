@@ -1,0 +1,88 @@
+import request from 'supertest';
+import { createApp } from '../src/app';
+import { decryptField, encryptField, hashToken } from '../src/lib/crypto';
+import { computeHabitStats } from '../src/services/habits.service';
+import { isWithinQuietHours } from '../src/services/notifications.service';
+
+describe('Security & Crypto utilities', () => {
+  it('encrypts and decrypts journal entries at rest using AES-256-GCM', () => {
+    const secret = 'Private reflection: slept 8 hours and stayed under budget.';
+    const encrypted = encryptField(secret);
+    expect(encrypted).not.toContain(secret);
+    expect(encrypted.split(':')).toHaveLength(3);
+    expect(decryptField(encrypted)).toBe(secret);
+  });
+
+  it('produces deterministic SHA-256 hashes for tokens', () => {
+    expect(hashToken('abc')).toBe(hashToken('abc'));
+    expect(hashToken('abc')).not.toBe(hashToken('abcd'));
+  });
+});
+
+describe('Habit streak logic (non-judgmental rest days)', () => {
+  it('preserves streak across REST days without breaking or inflating count', () => {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const day = (offset: number) => {
+      const d = new Date(today);
+      d.setUTCDate(today.getUTCDate() - offset);
+      return d;
+    };
+
+    const stats = computeHabitStats([
+      { logDate: day(0), status: 'DONE' },
+      { logDate: day(1), status: 'REST' },
+      { logDate: day(2), status: 'DONE' },
+      { logDate: day(3), status: 'DONE' },
+    ]);
+
+    expect(stats.currentStreak).toBe(3);
+    expect(stats.bestStreak).toBe(3);
+  });
+
+  it('breaks streak on SKIPPED day', () => {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const day = (offset: number) => {
+      const d = new Date(today);
+      d.setUTCDate(today.getUTCDate() - offset);
+      return d;
+    };
+
+    const stats = computeHabitStats([
+      { logDate: day(0), status: 'DONE' },
+      { logDate: day(1), status: 'SKIPPED' },
+      { logDate: day(2), status: 'DONE' },
+    ]);
+
+    expect(stats.currentStreak).toBe(1);
+  });
+});
+
+describe('Quiet hours logic', () => {
+  it('handles overnight quiet hours (22:00 to 07:00)', () => {
+    const lateNight = new Date('2026-12-12T23:30:00');
+    const earlyMorning = new Date('2026-12-12T06:15:00');
+    const afternoon = new Date('2026-12-12T14:00:00');
+
+    expect(isWithinQuietHours(lateNight, '22:00', '07:00')).toBe(true);
+    expect(isWithinQuietHours(earlyMorning, '22:00', '07:00')).toBe(true);
+    expect(isWithinQuietHours(afternoon, '22:00', '07:00')).toBe(false);
+  });
+});
+
+describe('API Authentication & Health endpoint', () => {
+  const app = createApp();
+
+  it('returns 200 on /api/health', async () => {
+    const res = await request(app).get('/api/health');
+    expect(res.status).toBe(200);
+    expect(res.body.success).toBe(true);
+    expect(res.body.data.status).toBe('ok');
+  });
+
+  it('rejects unauthenticated access to protected routes', async () => {
+    const res = await request(app).get('/api/dashboard/today');
+    expect(res.status).toBe(401);
+  });
+});
