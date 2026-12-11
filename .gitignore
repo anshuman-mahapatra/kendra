@@ -6,3 +6,10 @@ dist/
 backend/storage/
 .mysql-data/
 *.log
+*.apk
+*.keystore
+*.jks
+frontend/android/app/build/
+frontend/android/.gradle/
+frontend/android/build/
+frontend/android/local.properties

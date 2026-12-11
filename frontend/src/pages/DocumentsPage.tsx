@@ -1,7 +1,7 @@
 import React, { useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, FileLock2, Trash2, Upload } from 'lucide-react';
-import { apiFetch } from '../lib/api';
+import { API_BASE, apiFetch } from '../lib/api';
 import { formatShortDate } from '../lib/format';
 import { useAppStore } from '../store/useAppStore';
 
@@ -60,7 +60,7 @@ export function DocumentsPage() {
   });
 
   const downloadDoc = async (doc: DocumentItem) => {
-    const res = await fetch(`/api/documents/${doc.id}/download`, {
+    const res = await fetch(`${API_BASE}/documents/${doc.id}/download`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     if (!res.ok) return;

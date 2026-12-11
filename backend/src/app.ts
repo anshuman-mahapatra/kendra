@@ -23,6 +23,9 @@ export function createApp() {
         if (
           origin === env.FRONTEND_URL ||
           origin.endsWith('.vercel.app') ||
+          origin === 'http://localhost' ||
+          origin === 'https://localhost' ||
+          origin === 'capacitor://localhost' ||
           origin.startsWith('http://localhost:')
         ) {
           return cb(null, true);

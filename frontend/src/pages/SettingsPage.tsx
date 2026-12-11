@@ -2,7 +2,7 @@ import React, { useEffect, useState } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Trash2, Mail } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
-import { apiFetch } from '../lib/api';
+import { API_BASE, apiFetch } from '../lib/api';
 import { useAppStore, ThemeMode } from '../store/useAppStore';
 
 interface MeResponse {
@@ -102,7 +102,7 @@ export function SettingsPage() {
   });
 
   const exportData = async (format: 'json' | 'csv') => {
-    const res = await fetch(`/api/me/export?format=${format}`, {
+    const res = await fetch(`${API_BASE}/me/export?format=${format}`, {
       headers: { Authorization: `Bearer ${accessToken}` },
     });
     const blob = await res.blob();
