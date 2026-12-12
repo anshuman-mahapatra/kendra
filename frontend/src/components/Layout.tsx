@@ -29,6 +29,7 @@ import {
   Server,
   Keyboard,
   Shield,
+  CalendarClock,
 } from 'lucide-react';
 import { useAppStore, UserProfile } from '../store/useAppStore';
 import { apiFetch } from '../lib/api';
@@ -52,6 +53,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     title: 'Plan',
     items: [
       { to: '/', label: 'Dashboard', moduleKey: 'dashboard', icon: LayoutDashboard, end: true },
+      { to: '/planner', label: 'Planner & Reminders', moduleKey: 'dashboard', icon: CalendarClock },
       { to: '/inbox', label: 'Life Inbox', moduleKey: 'inbox', icon: Inbox, badgeKey: 'inboxUntriaged' },
       { to: '/focus', label: 'Focus Mode', moduleKey: 'focus', icon: Timer },
       { to: '/goals', label: 'Goals', moduleKey: 'goals', icon: Target },
@@ -86,13 +88,14 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
 
 const MOBILE_PRIMARY = [
   { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+  { to: '/planner', label: 'Planner', icon: CalendarClock },
   { to: '/focus', label: 'Focus', icon: Timer },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
-  { to: '/tasks', label: 'Tasks', icon: CheckSquare },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Command Center',
+  '/planner': 'Planner & Reminders',
   '/inbox': 'Life Inbox',
   '/focus': 'Focus Mode',
   '/goals': 'Goals & Milestones',

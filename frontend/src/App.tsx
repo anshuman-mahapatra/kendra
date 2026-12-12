@@ -28,6 +28,7 @@ const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default:
 const DevOpsPage = lazy(() => import('./pages/DevOpsPage').then((m) => ({ default: m.DevOpsPage })));
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
 const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
+const PlannerPage = lazy(() => import('./pages/PlannerPage').then((m) => ({ default: m.PlannerPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -105,6 +106,7 @@ export function App() {
             </Route>
 
             <Route element={<ProtectedShell />}>
+              <Route path="planner" element={<ModuleGate moduleKey="dashboard"><PlannerPage /></ModuleGate>} />
               <Route path="goals" element={<ModuleGate moduleKey="goals"><GoalsPage /></ModuleGate>} />
               <Route path="tasks" element={<ModuleGate moduleKey="tasks"><TasksPage /></ModuleGate>} />
               <Route path="habits" element={<ModuleGate moduleKey="habits"><HabitsPage /></ModuleGate>} />
