@@ -42,3 +42,17 @@ export function todayISO(): string {
 export function currentMonthISO(): string {
   return new Date().toISOString().slice(0, 7);
 }
+
+export function getTimeGreeting(name?: string | null, now = new Date()): string {
+  const hour = now.getHours();
+  const salutation =
+    hour >= 6 && hour < 12
+      ? 'Good Morning'
+      : hour >= 12 && hour < 16
+        ? 'Good Afternoon'
+        : hour >= 16 && hour < 20
+          ? 'Good Evening'
+          : 'Good Night';
+  const displayName = name?.trim() || 'there';
+  return `${salutation}, ${displayName}`;
+}

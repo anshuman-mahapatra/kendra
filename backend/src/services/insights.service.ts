@@ -145,9 +145,10 @@ function getTimeGreeting(firstName: string, timezone = 'Asia/Kolkata'): string {
       timeZone: timezone,
     }).format(new Date());
     const hour = Number(hourStr);
-    if (hour < 12) return `Good morning, ${firstName}`;
-    if (hour < 17) return `Good afternoon, ${firstName}`;
-    return `Good evening, ${firstName}`;
+    if (hour >= 6 && hour < 12) return `Good Morning, ${firstName}`;
+    if (hour >= 12 && hour < 16) return `Good Afternoon, ${firstName}`;
+    if (hour >= 16 && hour < 20) return `Good Evening, ${firstName}`;
+    return `Good Night, ${firstName}`;
   } catch {
     return `Good day, ${firstName}`;
   }
