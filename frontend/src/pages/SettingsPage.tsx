@@ -137,13 +137,13 @@ export function SettingsPage() {
     const url = URL.createObjectURL(blob);
     const a = document.createElement('a');
     a.href = url;
-    a.download = `lifeos-export.${format}`;
+    a.download = `kendra-export.${format}`;
     a.click();
     URL.revokeObjectURL(url);
   };
 
   const deleteAccount = async () => {
-    if (!window.confirm('Permanently delete your account and all LifeOS data? This cannot be undone.')) {
+    if (!window.confirm('Permanently delete your account and all Kendra data? This cannot be undone.')) {
       return;
     }
     await apiFetch('/me', { method: 'DELETE' });

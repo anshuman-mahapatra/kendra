@@ -282,12 +282,12 @@ meRouter.get(
         lines.push(`health,"${h.id}","sleep=${h.sleepHours ?? ''} mood=${h.mood ?? ''}","energy=${h.energy ?? ''}",${h.logDate.toISOString()}`);
       }
       res.setHeader('Content-Type', 'text/csv');
-      res.setHeader('Content-Disposition', 'attachment; filename="lifeos-export.csv"');
+      res.setHeader('Content-Disposition', 'attachment; filename="kendra-export.csv"');
       res.send(lines.join('\n'));
       return;
     }
 
-    res.setHeader('Content-Disposition', 'attachment; filename="lifeos-export.json"');
+    res.setHeader('Content-Disposition', 'attachment; filename="kendra-export.json"');
     res.json({ success: true, data });
   })
 );

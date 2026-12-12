@@ -1,4 +1,4 @@
-package app.lifeos.commandcenter;
+package app.kendra.commandcenter;
 
 import com.getcapacitor.BridgeActivity;
 

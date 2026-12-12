@@ -1,14 +1,14 @@
 apply plugin: 'com.android.application'
 
 android {
-    namespace "app.lifeos.commandcenter"
+    namespace "app.kendra.commandcenter"
     compileSdk rootProject.ext.compileSdkVersion
     defaultConfig {
-        applicationId "app.lifeos.commandcenter"
+        applicationId "app.kendra.commandcenter"
         minSdkVersion rootProject.ext.minSdkVersion
         targetSdkVersion rootProject.ext.targetSdkVersion
-        versionCode 1
-        versionName "1.0"
+        versionCode 2
+        versionName "1.3.0"
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
         aaptOptions {
              // Files and dirs to omit from the packaged assets dir, modified to accommodate modern web apps.

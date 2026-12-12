@@ -162,7 +162,7 @@ export function InsightsPage() {
               <input
                 value={prompt}
                 onChange={(e) => setPrompt(e.target.value)}
-                placeholder="Ask LifeOS Assistant..."
+                placeholder="Ask Kendra Assistant..."
                 className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
               <button

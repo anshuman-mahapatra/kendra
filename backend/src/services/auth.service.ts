@@ -109,9 +109,9 @@ export async function registerUser(input: {
   const verifyUrl = `${env.FRONTEND_URL}/verify-email?token=${verifyRaw}`;
   await sendEmail({
     to: user.email,
-    subject: 'Verify your LifeOS account',
-    text: `Welcome to LifeOS, ${user.name}! Verify your email here: ${verifyUrl}`,
-    html: `<p>Welcome to <strong>LifeOS</strong>, ${user.name}!</p><p><a href="${verifyUrl}">Verify your email address</a></p><p>Token: <code>${verifyRaw}</code></p>`,
+    subject: 'Verify your Kendra account',
+    text: `Welcome to Kendra, ${user.name}! Verify your email here: ${verifyUrl}`,
+    html: `<p>Welcome to <strong>Kendra</strong>, ${user.name}!</p><p><a href="${verifyUrl}">Verify your email address</a></p><p>Token: <code>${verifyRaw}</code></p>`,
   });
 
   await prisma.auditLog.create({
@@ -239,9 +239,9 @@ export async function requestPasswordReset(emailInput: string) {
   const resetUrl = `${env.FRONTEND_URL}/reset-password?token=${rawToken}`;
   await sendEmail({
     to: user.email,
-    subject: 'Reset your LifeOS password',
+    subject: 'Reset your Kendra password',
     text: `Reset your password within 1 hour: ${resetUrl}`,
-    html: `<p>Click to reset your LifeOS password (expires in 1 hour):</p><p><a href="${resetUrl}">Reset Password</a></p><p>Token: <code>${rawToken}</code></p>`,
+    html: `<p>Click to reset your Kendra password (expires in 1 hour):</p><p><a href="${resetUrl}">Reset Password</a></p><p>Token: <code>${rawToken}</code></p>`,
   });
 
   return {

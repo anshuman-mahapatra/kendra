@@ -1,7 +1,7 @@
 import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
-  appId: 'app.lifeos.commandcenter',
+  appId: 'app.kendra.commandcenter',
   appName: 'Kendra',
   webDir: 'dist',
   server: {

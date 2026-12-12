@@ -1,10 +1,10 @@
 export const openApiSpec = {
   openapi: '3.0.3',
   info: {
-    title: 'LifeOS – Personal Command Center API',
+    title: 'Kendra – Personal Command Center API',
     version: '1.0.0',
     description:
-      'REST API for LifeOS unifying goals, tasks, habits, finance, health, encrypted journal, weekly reviews, document vault, insights, and notifications.',
+      'REST API for Kendra unifying goals, tasks, habits, finance, health, encrypted journal, weekly reviews, document vault, focus sessions, DevOps control center, and insights.',
   },
   servers: [{ url: '/api' }],
   components: {

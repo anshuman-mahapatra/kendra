@@ -43,7 +43,7 @@ export function createApp() {
       success: true,
       data: {
         status: 'ok',
-        service: 'lifeos-api',
+        service: 'kendra-api',
         timestamp: new Date().toISOString(),
       },
     });
@@ -58,7 +58,7 @@ export function createApp() {
 <html>
   <head>
     <meta charset="utf-8" />
-    <title>LifeOS API Docs</title>
+    <title>Kendra API Docs</title>
     <link rel="stylesheet" href="https://unpkg.com/swagger-ui-dist@5/swagger-ui.css" />
   </head>
   <body>

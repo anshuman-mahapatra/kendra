@@ -80,7 +80,7 @@ export async function getHealthTrends(userId: string, range: '7d' | '30d' = '7d'
   return {
     range,
     disclaimer:
-      'LifeOS provides general wellness tracking and insights only, not medical diagnosis or treatment advice.',
+      'Kendra provides general wellness tracking and insights only, not medical diagnosis or treatment advice.',
     averages: {
       sleepHours: avgSleep,
       mood: avgMood,

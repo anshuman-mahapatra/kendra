@@ -53,7 +53,7 @@ export async function createNotification(params: {
   if (params.sendEmailToo && user.settings?.notifyEmail && !inQuietHours) {
     await sendEmail({
       to: user.email,
-      subject: `[LifeOS] ${params.title}`,
+      subject: `[Kendra] ${params.title}`,
       text: params.body,
       html: `<div style="font-family:sans-serif;padding:16px"><h2>${params.title}</h2><p>${params.body}</p></div>`,
     });
@@ -98,7 +98,7 @@ export async function processDueReminders(): Promise<number> {
     if ((rem.channel === 'EMAIL' || rem.channel === 'BOTH') && rem.user.settings?.notifyEmail) {
       await sendEmail({
         to: rem.user.email,
-        subject: `[LifeOS Reminder] ${rem.title}`,
+        subject: `[Kendra Reminder] ${rem.title}`,
         text: `Hi ${rem.user.name}, this is your reminder for: ${rem.title}`,
         html: `<p>Hi ${rem.user.name},</p><p>This is your reminder for: <strong>${rem.title}</strong></p>`,
       });

@@ -94,7 +94,7 @@ export function HealthPage() {
         <ShieldAlert className="w-4 h-4 shrink-0" />
         <span>
           {trends?.disclaimer ||
-            'LifeOS provides general wellness tracking and information only, not medical diagnosis or treatment advice.'}
+            'Kendra provides general wellness tracking and information only, not medical diagnosis or treatment advice.'}
         </span>
       </div>
 
