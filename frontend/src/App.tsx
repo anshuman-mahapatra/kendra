@@ -27,6 +27,7 @@ const FocusPage = lazy(() => import('./pages/FocusPage').then((m) => ({ default:
 const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
 const DevOpsPage = lazy(() => import('./pages/DevOpsPage').then((m) => ({ default: m.DevOpsPage })));
 const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
+const AdminPage = lazy(() => import('./pages/AdminPage').then((m) => ({ default: m.AdminPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -50,6 +51,21 @@ function ProtectedShell() {
   const { accessToken } = useAppStore();
   if (!accessToken) return <Navigate to="/login" replace />;
   return <Layout />;
+}
+
+function ModuleGate({ moduleKey, children }: { moduleKey: string; children: React.ReactElement }) {
+  const { user } = useAppStore();
+  if (user?.role === 'ADMIN' || !user?.allowedModules || user.allowedModules.includes(moduleKey)) {
+    return children;
+  }
+  return (
+    <div className="max-w-lg mx-auto my-12 rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-8 text-center space-y-3">
+      <h2 className="text-lg font-bold">Module Restricted</h2>
+      <p className="text-sm text-slate-600 dark:text-slate-300">
+        Access to the <strong>{moduleKey}</strong> module has been restricted by your administrator.
+      </p>
+    </div>
+  );
 }
 
 function RootEntry() {
@@ -81,6 +97,7 @@ export function App() {
             <Route path="/reset-password" element={<ForgotResetPasswordPage />} />
             <Route path="/privacy" element={<LegalPage mode="privacy" />} />
             <Route path="/terms" element={<LegalPage mode="terms" />} />
+            <Route path="/admin/*" element={<AdminPage />} />
 
             {/* Public landing page when signed out; Command Center Dashboard when signed in */}
             <Route path="/" element={<RootEntry />}>
@@ -88,18 +105,18 @@ export function App() {
             </Route>
 
             <Route element={<ProtectedShell />}>
-              <Route path="goals" element={<GoalsPage />} />
-              <Route path="tasks" element={<TasksPage />} />
-              <Route path="habits" element={<HabitsPage />} />
-              <Route path="finance" element={<FinancePage />} />
-              <Route path="health" element={<HealthPage />} />
-              <Route path="journal" element={<JournalPage />} />
-              <Route path="review" element={<ReviewPage />} />
-              <Route path="documents" element={<DocumentsPage />} />
-              <Route path="insights" element={<InsightsPage />} />
-              <Route path="focus" element={<FocusPage />} />
-              <Route path="inbox" element={<InboxPage />} />
-              <Route path="devops" element={<DevOpsPage />} />
+              <Route path="goals" element={<ModuleGate moduleKey="goals"><GoalsPage /></ModuleGate>} />
+              <Route path="tasks" element={<ModuleGate moduleKey="tasks"><TasksPage /></ModuleGate>} />
+              <Route path="habits" element={<ModuleGate moduleKey="habits"><HabitsPage /></ModuleGate>} />
+              <Route path="finance" element={<ModuleGate moduleKey="finance"><FinancePage /></ModuleGate>} />
+              <Route path="health" element={<ModuleGate moduleKey="health"><HealthPage /></ModuleGate>} />
+              <Route path="journal" element={<ModuleGate moduleKey="journal"><JournalPage /></ModuleGate>} />
+              <Route path="review" element={<ModuleGate moduleKey="review"><ReviewPage /></ModuleGate>} />
+              <Route path="documents" element={<ModuleGate moduleKey="documents"><DocumentsPage /></ModuleGate>} />
+              <Route path="insights" element={<ModuleGate moduleKey="insights"><InsightsPage /></ModuleGate>} />
+              <Route path="focus" element={<ModuleGate moduleKey="focus"><FocusPage /></ModuleGate>} />
+              <Route path="inbox" element={<ModuleGate moduleKey="inbox"><InboxPage /></ModuleGate>} />
+              <Route path="devops" element={<ModuleGate moduleKey="devops"><DevOpsPage /></ModuleGate>} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
           </Routes>

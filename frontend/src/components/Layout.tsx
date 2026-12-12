@@ -28,8 +28,9 @@ import {
   Inbox,
   Server,
   Keyboard,
+  Shield,
 } from 'lucide-react';
-import { useAppStore } from '../store/useAppStore';
+import { useAppStore, UserProfile } from '../store/useAppStore';
 import { apiFetch } from '../lib/api';
 import { QuickAddModal } from './QuickAddModal';
 import { BrandLogo } from './BrandLogo';
@@ -39,6 +40,7 @@ import { ToastBanner } from './ToastBanner';
 interface NavItem {
   to: string;
   label: string;
+  moduleKey?: string;
   icon: React.ComponentType<{ className?: string }>;
   end?: boolean;
   badgeKey?: 'openTasks' | 'dueHabits' | 'expiringDocs' | 'inboxUntriaged' | 'openIncidents';
@@ -48,34 +50,34 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   {
     title: 'Plan',
     items: [
-      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-      { to: '/inbox', label: 'Life Inbox', icon: Inbox, badgeKey: 'inboxUntriaged' },
-      { to: '/focus', label: 'Focus Mode', icon: Timer },
-      { to: '/goals', label: 'Goals', icon: Target },
-      { to: '/tasks', label: 'Tasks', icon: CheckSquare, badgeKey: 'openTasks' },
+      { to: '/', label: 'Dashboard', moduleKey: 'dashboard', icon: LayoutDashboard, end: true },
+      { to: '/inbox', label: 'Life Inbox', moduleKey: 'inbox', icon: Inbox, badgeKey: 'inboxUntriaged' },
+      { to: '/focus', label: 'Focus Mode', moduleKey: 'focus', icon: Timer },
+      { to: '/goals', label: 'Goals', moduleKey: 'goals', icon: Target },
+      { to: '/tasks', label: 'Tasks', moduleKey: 'tasks', icon: CheckSquare, badgeKey: 'openTasks' },
     ],
   },
   {
     title: 'Track',
     items: [
-      { to: '/habits', label: 'Habits', icon: Flame, badgeKey: 'dueHabits' },
-      { to: '/finance', label: 'Finance', icon: Wallet },
-      { to: '/health', label: 'Health', icon: HeartPulse },
+      { to: '/habits', label: 'Habits', moduleKey: 'habits', icon: Flame, badgeKey: 'dueHabits' },
+      { to: '/finance', label: 'Finance', moduleKey: 'finance', icon: Wallet },
+      { to: '/health', label: 'Health', moduleKey: 'health', icon: HeartPulse },
     ],
   },
   {
     title: 'Reflect',
     items: [
-      { to: '/journal', label: 'Journal', icon: BookLock },
-      { to: '/review', label: 'Weekly Review', icon: CalendarCheck },
-      { to: '/insights', label: 'AI Assistant', icon: Sparkles },
+      { to: '/journal', label: 'Journal', moduleKey: 'journal', icon: BookLock },
+      { to: '/review', label: 'Weekly Review', moduleKey: 'review', icon: CalendarCheck },
+      { to: '/insights', label: 'AI Assistant', moduleKey: 'insights', icon: Sparkles },
     ],
   },
   {
     title: 'Professional & Vault',
     items: [
-      { to: '/devops', label: 'DevOps Center', icon: Server, badgeKey: 'openIncidents' },
-      { to: '/documents', label: 'Documents', icon: FileLock2, badgeKey: 'expiringDocs' },
+      { to: '/devops', label: 'DevOps Center', moduleKey: 'devops', icon: Server, badgeKey: 'openIncidents' },
+      { to: '/documents', label: 'Documents', moduleKey: 'documents', icon: FileLock2, badgeKey: 'expiringDocs' },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
   },
@@ -128,6 +130,7 @@ interface DashboardCounts {
 export function Layout() {
   const {
     user,
+    setUser,
     theme,
     setTheme,
     sidebarCollapsed,
@@ -144,6 +147,19 @@ export function Layout() {
   const navigate = useNavigate();
   const location = useLocation();
   const qc = useQueryClient();
+
+  const isModuleVisible = (moduleKey?: string) => {
+    if (!moduleKey || user?.role === 'ADMIN' || !user?.allowedModules) return true;
+    return user.allowedModules.includes(moduleKey);
+  };
+
+  useEffect(() => {
+    apiFetch<UserProfile>('/me')
+      .then((fresh) => {
+        if (fresh?.id) setUser(fresh);
+      })
+      .catch(() => undefined);
+  }, [setUser]);
 
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
@@ -249,7 +265,9 @@ export function Layout() {
                 </div>
               )}
               <div className="space-y-0.5">
-                {group.items.map((item) => {
+                {group.items
+                  .filter((item) => isModuleVisible(item.moduleKey))
+                  .map((item) => {
                   const Icon = item.icon;
                   const badge = item.badgeKey && counts ? counts[item.badgeKey] : 0;
                   return (
@@ -283,6 +301,17 @@ export function Layout() {
               </div>
             </div>
           ))}
+          {user?.role === 'ADMIN' && (
+            <div className="pt-2 border-t border-slate-200 dark:border-slate-800">
+              <NavLink
+                to="/admin/"
+                className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold text-brand-700 dark:text-brand-200 bg-brand-50/70 dark:bg-brand-950/50 hover:bg-brand-100 dark:hover:bg-brand-900/50"
+              >
+                <Shield className="w-4 h-4 shrink-0" />
+                {!sidebarCollapsed && <span className="truncate">Admin Console</span>}
+              </NavLink>
+            </div>
+          )}
         </nav>
 
         <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
@@ -469,8 +498,10 @@ export function Layout() {
                   <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-2">
                     {group.title}
                   </div>
-                  {group.items.map((item) => {
-                    const Icon = item.icon;
+                  {group.items
+                    .filter((item) => isModuleVisible(item.moduleKey))
+                    .map((item) => {
+                      const Icon = item.icon;
                     return (
                       <NavLink
                         key={item.to}
@@ -486,6 +517,16 @@ export function Layout() {
                   })}
                 </div>
               ))}
+              {user?.role === 'ADMIN' && (
+                <NavLink
+                  to="/admin/"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-semibold text-brand-700 dark:text-brand-200 bg-brand-50 dark:bg-brand-950/60"
+                >
+                  <Shield className="w-4 h-4" />
+                  <span>Admin Console</span>
+                </NavLink>
+              )}
             </div>
             <button
               type="button"

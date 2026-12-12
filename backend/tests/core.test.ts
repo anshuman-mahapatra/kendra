@@ -3,6 +3,7 @@ import { createApp } from '../src/app';
 import { decryptField, encryptField, hashToken } from '../src/lib/crypto';
 import { computeHabitStats } from '../src/services/habits.service';
 import { isWithinQuietHours } from '../src/services/notifications.service';
+import { resolveModuleFromPath } from '../src/config/modules';
 
 describe('Security & Crypto utilities', () => {
   it('encrypts and decrypts journal entries at rest using AES-256-GCM', () => {
@@ -109,5 +110,17 @@ describe('API Authentication & Health endpoint', () => {
   it('rejects unauthenticated access to protected routes', async () => {
     const res = await request(app).get('/api/dashboard/today');
     expect(res.status).toBe(401);
+  });
+
+  it('rejects unauthenticated access to /api/admin routes', async () => {
+    const res = await request(app).get('/api/admin/overview');
+    expect(res.status).toBe(401);
+  });
+
+  it('maps API paths cleanly to module access keys', () => {
+    expect(resolveModuleFromPath('/finance/summary')).toBe('finance');
+    expect(resolveModuleFromPath('/devops/resources')).toBe('devops');
+    expect(resolveModuleFromPath('/journal')).toBe('journal');
+    expect(resolveModuleFromPath('/me/export')).toBeNull();
   });
 });

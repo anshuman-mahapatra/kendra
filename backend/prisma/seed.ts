@@ -376,6 +376,41 @@ async function main() {
   });
 
   console.log('Seeded demo user:', demoEmail, '/ LifeOS@2026');
+
+  const adminEmail = 'admin@kendra.app';
+  const existingAdmin = await prisma.user.findUnique({ where: { email: adminEmail } });
+  if (!existingAdmin) {
+    const adminHash = await bcrypt.hash('KendraAdmin@2026', 12);
+    const adminUser = await prisma.user.create({
+      data: {
+        email: adminEmail,
+        passwordHash: adminHash,
+        name: 'Kendra Administrator',
+        role: 'ADMIN',
+        timezone: 'Asia/Kolkata',
+        currency: 'INR',
+        locale: 'en-IN',
+        emailVerifiedAt: new Date(),
+      },
+    });
+    await prisma.userSettings.create({
+      data: {
+        userId: adminUser.id,
+        theme: 'light',
+        aiEnabled: true,
+        lifeScoreWeights: DEFAULT_LIFE_SCORE_WEIGHTS,
+      },
+    });
+    await prisma.notification.create({
+      data: {
+        userId: adminUser.id,
+        type: 'SYSTEM',
+        title: 'Kendra Admin Console Ready',
+        body: 'Administrator access is active. Change your default password and manage users at /admin/.',
+      },
+    });
+    console.log('Seeded admin user:', adminEmail, '/ KendraAdmin@2026');
+  }
 }
 
 main()

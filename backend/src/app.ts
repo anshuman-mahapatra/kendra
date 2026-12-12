@@ -7,6 +7,7 @@ import { authRouter, meRouter } from './routes/auth.routes';
 import { coreRouter } from './routes/core.routes';
 import { modulesRouter } from './routes/modules.routes';
 import { workspaceRouter } from './routes/workspace.routes';
+import { adminRouter } from './routes/admin.routes';
 import { openApiSpec } from './openapi';
 
 export function createApp() {
@@ -75,6 +76,7 @@ export function createApp() {
 
   app.use('/api/auth', authRouter);
   app.use('/api/me', meRouter);
+  app.use('/api/admin', adminRouter);
   app.use('/api', coreRouter);
   app.use('/api', modulesRouter);
   app.use('/api', workspaceRouter);

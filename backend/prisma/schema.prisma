@@ -8,6 +8,11 @@ datasource db {
   url      = env("DATABASE_URL")
 }
 
+enum UserRole {
+  USER
+  ADMIN
+}
+
 enum GoalStatus {
   ACTIVE
   COMPLETED
@@ -71,6 +76,11 @@ model User {
   locale          String    @default("en-IN")
   emailVerifiedAt DateTime? @map("email_verified_at")
   consentAccepted Boolean   @default(true) @map("consent_accepted")
+  role            UserRole  @default(USER)
+  isBlocked       Boolean   @default(false) @map("is_blocked")
+  blockedReason   String?   @map("blocked_reason")
+  allowedModules  Json?     @map("allowed_modules")
+  lastActiveAt    DateTime? @map("last_active_at")
   createdAt       DateTime  @default(now()) @map("created_at")
   updatedAt       DateTime  @updatedAt @map("updated_at")
 

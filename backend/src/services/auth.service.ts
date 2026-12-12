@@ -2,6 +2,7 @@ import bcrypt from 'bcryptjs';
 import { prisma } from '../lib/prisma';
 import { env } from '../config/env';
 import { decryptField, generateOpaqueToken, hashToken } from '../lib/crypto';
+import { normalizeAllowedModules } from '../config/modules';
 import { signAccessToken } from '../lib/jwt';
 import { sendEmail } from '../lib/mailer';
 import { deleteUserStorage } from '../lib/storage';
@@ -137,6 +138,9 @@ export async function registerUser(input: {
       currency: user.currency,
       locale: user.locale,
       emailVerifiedAt: user.emailVerifiedAt,
+      role: user.role,
+      isBlocked: user.isBlocked,
+      allowedModules: normalizeAllowedModules(user.allowedModules),
     },
     verificationTokenDev: env.NODE_ENV !== 'production' ? verifyRaw : undefined,
     ...tokens,
@@ -174,6 +178,18 @@ export async function loginUser(input: { email: string; password: string; ip?: s
     throw new AppError(401, 'Invalid email or password');
   }
 
+  if (user.isBlocked) {
+    await prisma.auditLog.create({
+      data: { userId: user.id, action: 'LOGIN_BLOCKED', ip: input.ip },
+    });
+    throw new AppError(
+      403,
+      user.blockedReason
+        ? `Account blocked: ${user.blockedReason}`
+        : 'Your account has been blocked by an administrator.'
+    );
+  }
+
   const valid = await bcrypt.compare(input.password, user.passwordHash);
   if (!valid) {
     await prisma.auditLog.create({
@@ -182,9 +198,15 @@ export async function loginUser(input: { email: string; password: string; ip?: s
     throw new AppError(401, 'Invalid email or password');
   }
 
-  await prisma.auditLog.create({
-    data: { userId: user.id, action: 'LOGIN_SUCCESS', ip: input.ip },
-  });
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: user.id },
+      data: { lastActiveAt: new Date() },
+    }),
+    prisma.auditLog.create({
+      data: { userId: user.id, action: 'LOGIN_SUCCESS', ip: input.ip },
+    }),
+  ]);
 
   const tokens = await issueTokens(user.id, user.email);
   return {
@@ -196,6 +218,9 @@ export async function loginUser(input: { email: string; password: string; ip?: s
       currency: user.currency,
       locale: user.locale,
       emailVerifiedAt: user.emailVerifiedAt,
+      role: user.role,
+      isBlocked: user.isBlocked,
+      allowedModules: normalizeAllowedModules(user.allowedModules),
     },
     ...tokens,
   };
@@ -210,6 +235,9 @@ export async function rotateRefreshToken(rawToken: string) {
 
   if (!existing || existing.revokedAt || existing.expiresAt < new Date()) {
     throw new AppError(401, 'Invalid or expired refresh token');
+  }
+  if (existing.user.isBlocked) {
+    throw new AppError(403, 'Account has been blocked by an administrator.');
   }
 
   await prisma.refreshToken.update({

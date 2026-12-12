@@ -9,6 +9,9 @@ export interface UserProfile {
   currency: string;
   locale: string;
   emailVerifiedAt: string | null;
+  role?: 'USER' | 'ADMIN';
+  isBlocked?: boolean;
+  allowedModules?: string[] | null;
 }
 
 export type ThemeMode = 'light' | 'dark' | 'system';
