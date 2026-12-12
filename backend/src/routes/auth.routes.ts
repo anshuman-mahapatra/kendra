@@ -20,6 +20,7 @@ const registerSchema = z
     password: strongPasswordSchema,
     confirmPassword: z.string().optional(),
     name: z.string().min(1).max(120),
+    dateOfBirth: z.string().nullable().optional(),
     timezone: z.string().optional(),
     currency: z.string().min(3).max(5).optional(),
   })
@@ -163,6 +164,7 @@ meRouter.get(
         currency: true,
         locale: true,
         emailVerifiedAt: true,
+        dateOfBirth: true,
         role: true,
         isBlocked: true,
         allowedModules: true,
@@ -170,12 +172,21 @@ meRouter.get(
         settings: true,
       },
     });
-    res.json({ success: true, data: user });
+    res.json({
+      success: true,
+      data: user
+        ? {
+            ...user,
+            dateOfBirth: user.dateOfBirth ? user.dateOfBirth.toISOString().slice(0, 10) : null,
+          }
+        : null,
+    });
   })
 );
 
 const patchMeSchema = z.object({
   name: z.string().min(1).max(120).optional(),
+  dateOfBirth: z.string().nullable().optional(),
   timezone: z.string().optional(),
   currency: z.string().min(3).max(5).optional(),
   locale: z.string().optional(),
@@ -204,6 +215,7 @@ meRouter.patch(
     const userId = req.user!.id;
     const {
       name,
+      dateOfBirth,
       timezone,
       currency,
       locale,
@@ -222,6 +234,9 @@ meRouter.patch(
         where: { id: userId },
         data: {
           ...(name !== undefined ? { name } : {}),
+          ...(dateOfBirth !== undefined
+            ? { dateOfBirth: dateOfBirth ? new Date(`${dateOfBirth.slice(0, 10)}T00:00:00Z`) : null }
+            : {}),
           ...(timezone !== undefined ? { timezone } : {}),
           ...(currency !== undefined ? { currency } : {}),
           ...(locale !== undefined ? { locale } : {}),
@@ -263,6 +278,7 @@ meRouter.patch(
         currency: true,
         locale: true,
         emailVerifiedAt: true,
+        dateOfBirth: true,
         role: true,
         isBlocked: true,
         allowedModules: true,
@@ -270,7 +286,17 @@ meRouter.patch(
       },
     });
     invalidateDashboardCache(userId);
-    res.json({ success: true, data: updated });
+    res.json({
+      success: true,
+      data: updated
+        ? {
+            ...updated,
+            dateOfBirth: updated.dateOfBirth
+              ? updated.dateOfBirth.toISOString().slice(0, 10)
+              : null,
+          }
+        : null,
+    });
   })
 );
 

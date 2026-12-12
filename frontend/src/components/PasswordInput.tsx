@@ -57,29 +57,17 @@ export function PasswordInput({
       </div>
 
       {showRules && (
-        <div className="flex flex-wrap gap-1.5 pt-0.5 text-[11px]">
-          {[
-            { ok: evalRes.lengthValid, label: '8–16 chars' },
-            { ok: evalRes.hasUpper, label: 'Uppercase' },
-            { ok: evalRes.hasLower, label: 'Lowercase' },
-            { ok: evalRes.hasNumber, label: 'Number' },
-            { ok: evalRes.hasSymbol, label: 'Symbol (!@#)' },
-          ].map((rule) => (
-            <span
-              key={rule.label}
-              className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full border ${
-                value.length === 0
-                  ? 'border-slate-200 dark:border-slate-800 text-slate-500'
-                  : rule.ok
-                    ? 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-800 dark:bg-emerald-950/60 dark:text-emerald-300'
-                    : 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-800 dark:bg-rose-950/50 dark:text-rose-300'
-              }`}
-            >
-              {rule.ok && value.length > 0 && <CheckCircle2 className="w-3 h-3" />}
-              {rule.label}
-            </span>
-          ))}
-        </div>
+        <p
+          className={`text-xs leading-relaxed ${
+            value.length === 0
+              ? 'text-slate-500 dark:text-slate-400'
+              : evalRes.isValid
+                ? 'text-emerald-600 dark:text-emerald-400 font-medium'
+                : 'text-amber-700 dark:text-amber-300'
+          }`}
+        >
+          Use 8–16 characters including at least one uppercase letter, lowercase letter, number, and symbol.
+        </p>
       )}
     </div>
   );

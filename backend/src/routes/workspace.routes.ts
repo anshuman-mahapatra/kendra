@@ -257,6 +257,17 @@ workspaceRouter.post(
   })
 );
 
+workspaceRouter.post(
+  '/inbox/:id/unarchive',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const updated = await prisma.inboxItem.updateMany({
+      where: { id: String(req.params.id), userId: req.user!.id },
+      data: { status: 'UNTRIAGED', convertedTo: null },
+    });
+    res.json({ success: true, data: updated });
+  })
+);
+
 workspaceRouter.delete(
   '/inbox/:id',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
@@ -453,6 +464,17 @@ workspaceRouter.patch(
           : {}),
         ...(req.body.status !== undefined ? { status: req.body.status } : {}),
       },
+    });
+    res.json({ success: true, data: updated });
+  })
+);
+
+workspaceRouter.post(
+  '/inbox/:id/unarchive',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const updated = await prisma.inboxItem.updateMany({
+      where: { id: String(req.params.id), userId: req.user!.id },
+      data: { status: 'UNTRIAGED', convertedTo: null },
     });
     res.json({ success: true, data: updated });
   })

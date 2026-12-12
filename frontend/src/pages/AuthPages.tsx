@@ -3,6 +3,7 @@ import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandLogo } from '../components/BrandLogo';
 import { ConfirmPasswordInput, PasswordInput } from '../components/PasswordInput';
 import { evaluatePassword } from '../lib/password';
+import { todayISO } from '../lib/format';
 import { apiFetch } from '../lib/api';
 import { useAppStore, UserProfile } from '../store/useAppStore';
 
@@ -41,13 +42,13 @@ export function LoginPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm">
-        <div className="flex items-center gap-3 mb-6">
+        <Link to="/" className="flex items-center gap-3 mb-6 group">
           <BrandLogo size={40} />
           <div>
-            <h1 className="text-xl font-bold">Sign in to Kendra</h1>
+            <h1 className="text-xl font-bold group-hover:text-brand-600 transition-colors">Sign in to Kendra</h1>
             <p className="text-xs text-slate-600 dark:text-slate-300">Your Personal Command Center</p>
           </div>
-        </div>
+        </Link>
 
         <form
           onSubmit={(e) => {
@@ -114,6 +115,7 @@ export function RegisterPage() {
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
   const [confirmPassword, setConfirmPassword] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [currency, setCurrency] = useState('INR');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -136,7 +138,14 @@ export function RegisterPage() {
     try {
       const res = await apiFetch<AuthResponse>('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password, confirmPassword, currency }),
+        body: JSON.stringify({
+          name,
+          email,
+          password,
+          confirmPassword,
+          dateOfBirth: dateOfBirth || null,
+          currency,
+        }),
       });
       setAuth(res.user, res.accessToken, res.refreshToken);
       navigate('/');
@@ -150,8 +159,17 @@ export function RegisterPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm">
-        <h1 className="text-xl font-bold mb-1">Create your Kendra account</h1>
-        <p className="text-xs text-slate-600 dark:text-slate-300 mb-6">Get your Command Center ready in under 5 minutes.</p>
+        <Link to="/" className="flex items-center gap-3 mb-6 group">
+          <BrandLogo size={40} />
+          <div>
+            <h1 className="text-xl font-bold group-hover:text-brand-600 transition-colors">
+              Create your Kendra account
+            </h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Your Personal Command Center · Ready in minutes
+            </p>
+          </div>
+        </Link>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>
@@ -161,7 +179,7 @@ export function RegisterPage() {
               value={name}
               onChange={(e) => setName(e.target.value)}
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-              placeholder="Aarav Mehta"
+              placeholder="Enter Your Name"
             />
           </div>
           <div>
@@ -172,15 +190,15 @@ export function RegisterPage() {
               value={email}
               onChange={(e) => setEmail(e.target.value)}
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-              placeholder="aarav@example.com"
+              placeholder="name@example.com"
             />
           </div>
           <PasswordInput
-            label="Password (8–16 chars, Aa1@)"
+            label="Password"
             value={password}
             onChange={setPassword}
             showRules
-            placeholder="8–16 chars with upper, lower, number & sign"
+            placeholder="Enter a strong password"
           />
           <ConfirmPasswordInput
             password={password}
@@ -188,18 +206,30 @@ export function RegisterPage() {
             onChange={setConfirmPassword}
             label="Confirm Password"
           />
-          <div>
-            <label className="block text-sm font-medium mb-1">Preferred Currency</label>
-            <select
-              value={currency}
-              onChange={(e) => setCurrency(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
-            >
-              <option value="INR">INR (₹)</option>
-              <option value="USD">USD ($)</option>
-              <option value="EUR">EUR (€)</option>
-              <option value="GBP">GBP (£)</option>
-            </select>
+          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
+            <div>
+              <label className="block text-sm font-medium mb-1">Date of Birth</label>
+              <input
+                type="date"
+                max={todayISO()}
+                value={dateOfBirth}
+                onChange={(e) => setDateOfBirth(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+              />
+            </div>
+            <div>
+              <label className="block text-sm font-medium mb-1">Preferred Currency</label>
+              <select
+                value={currency}
+                onChange={(e) => setCurrency(e.target.value)}
+                className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
+              >
+                <option value="INR">INR (₹)</option>
+                <option value="USD">USD ($)</option>
+                <option value="EUR">EUR (€)</option>
+                <option value="GBP">GBP (£)</option>
+              </select>
+            </div>
           </div>
           {error && <p className="text-sm text-rose-600">{error}</p>}
           <button

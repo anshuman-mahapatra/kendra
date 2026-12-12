@@ -10,6 +10,21 @@ const PROMPTS = [
   'What can you simplify tomorrow?',
 ];
 
+const MOODS = [
+  'Calm',
+  'Energized',
+  'Grateful',
+  'Focused',
+  'Hopeful',
+  'Reflective',
+  'Happy',
+  'Peaceful',
+  'Proud',
+  'Tired',
+  'Stressed',
+  'Anxious',
+];
+
 interface JournalItem {
   id: string;
   entryDate: string;
@@ -113,11 +128,11 @@ export function JournalPage() {
             onChange={(e) => setMood(e.target.value)}
             className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
           >
-            <option value="Energized">Energized</option>
-            <option value="Calm">Calm</option>
-            <option value="Focused">Focused</option>
-            <option value="Stressed">Stressed</option>
-            <option value="Tired">Tired</option>
+            {MOODS.map((m) => (
+              <option key={m} value={m}>
+                {m}
+              </option>
+            ))}
           </select>
         </div>
 
@@ -159,11 +174,11 @@ export function JournalPage() {
           className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
         >
           <option value="">All moods</option>
-          <option value="Energized">Energized</option>
-          <option value="Calm">Calm</option>
-          <option value="Focused">Focused</option>
-          <option value="Stressed">Stressed</option>
-          <option value="Tired">Tired</option>
+          {MOODS.map((m) => (
+            <option key={m} value={m}>
+              {m}
+            </option>
+          ))}
         </select>
       </div>
 

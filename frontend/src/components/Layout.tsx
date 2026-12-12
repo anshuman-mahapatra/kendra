@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
+import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   LayoutDashboard,
@@ -32,6 +32,7 @@ import {
 } from 'lucide-react';
 import { useAppStore, UserProfile } from '../store/useAppStore';
 import { apiFetch } from '../lib/api';
+import { APP_VERSION } from '../lib/version';
 import { QuickAddModal } from './QuickAddModal';
 import { BrandLogo } from './BrandLogo';
 import { CommandPalette } from './CommandPalette';
@@ -230,17 +231,19 @@ export function Layout() {
         }`}
       >
         <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
-          <div className="flex items-center gap-3 min-w-0">
+          <Link to="/" className="flex items-center gap-3 min-w-0 group" title="Go to Dashboard">
             <BrandLogo size={34} />
             {!sidebarCollapsed && (
               <div className="min-w-0">
-                <div className="font-bold text-base tracking-tight leading-tight">Kendra</div>
+                <div className="font-bold text-base tracking-tight leading-tight group-hover:text-brand-600 transition-colors">
+                  Kendra
+                </div>
                 <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
-                  Command Center
+                  Command Center · v{APP_VERSION}
                 </div>
               </div>
             )}
-          </div>
+          </Link>
           <button
             type="button"
             onClick={toggleSidebar}
@@ -343,10 +346,10 @@ export function Layout() {
       >
         <header className="sticky top-0 z-20 h-16 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 flex items-center justify-between gap-3">
           <div className="flex items-center gap-3 min-w-0">
-            <div className="md:hidden flex items-center gap-2">
+            <Link to="/" className="md:hidden flex items-center gap-2" title="Go to Dashboard">
               <BrandLogo size={30} />
               <span className="font-bold text-base">Kendra</span>
-            </div>
+            </Link>
             <div className="hidden md:flex items-center gap-3 min-w-0">
               <h2 className="font-semibold text-base text-slate-900 dark:text-slate-100 truncate">
                 {pageTitle}
@@ -420,7 +423,7 @@ export function Layout() {
 
         <footer className="border-t border-slate-200 dark:border-slate-800 px-4 md:px-8 py-4 text-xs text-slate-600 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 max-w-7xl w-full mx-auto">
           <span>
-            Kendra provides general wellness & personal productivity insights only — not medical,
+            Kendra v{APP_VERSION} · General wellness &amp; personal productivity insights only — not medical,
             legal, or financial advice.
           </span>
           <NavLink
@@ -480,10 +483,15 @@ export function Layout() {
           >
             <div className="space-y-4">
               <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
-                <div className="flex items-center gap-2 font-bold">
+                <Link
+                  to="/"
+                  onClick={() => setMobileMenuOpen(false)}
+                  className="flex items-center gap-2 font-bold"
+                >
                   <BrandLogo size={28} />
                   <span>Kendra</span>
-                </div>
+                  <span className="text-[11px] font-medium text-slate-500">v{APP_VERSION}</span>
+                </Link>
                 <button
                   type="button"
                   onClick={() => setMobileMenuOpen(false)}

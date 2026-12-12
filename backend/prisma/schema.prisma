@@ -75,6 +75,7 @@ model User {
   currency        String    @default("INR")
   locale          String    @default("en-IN")
   emailVerifiedAt DateTime? @map("email_verified_at")
+  dateOfBirth     DateTime? @map("date_of_birth") @db.Date
   consentAccepted Boolean   @default(true) @map("consent_accepted")
   role            UserRole  @default(USER)
   isBlocked       Boolean   @default(false) @map("is_blocked")

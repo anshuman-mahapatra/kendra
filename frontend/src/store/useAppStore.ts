@@ -9,6 +9,7 @@ export interface UserProfile {
   currency: string;
   locale: string;
   emailVerifiedAt: string | null;
+  dateOfBirth?: string | null;
   role?: 'USER' | 'ADMIN';
   isBlocked?: boolean;
   allowedModules?: string[] | null;

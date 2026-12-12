@@ -3,6 +3,7 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Trash2, Mail } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE, apiFetch } from '../lib/api';
+import { APP_VERSION } from '../lib/version';
 import { ConfirmPasswordInput, PasswordInput } from '../components/PasswordInput';
 import { evaluatePassword } from '../lib/password';
 import { useAppStore, ThemeMode } from '../store/useAppStore';
@@ -11,6 +12,7 @@ interface MeResponse {
   id: string;
   email: string;
   name: string;
+  dateOfBirth?: string | null;
   timezone: string;
   currency: string;
   locale: string;
@@ -53,6 +55,7 @@ export function SettingsPage() {
   });
 
   const [name, setName] = useState('');
+  const [dateOfBirth, setDateOfBirth] = useState('');
   const [currency, setCurrency] = useState('INR');
   const [timezone, setTimezone] = useState('Asia/Kolkata');
   const [themeVal, setThemeVal] = useState<ThemeMode>('system');
@@ -92,6 +95,7 @@ export function SettingsPage() {
   useEffect(() => {
     if (me) {
       setName(me.name);
+      setDateOfBirth(me.dateOfBirth ? me.dateOfBirth.slice(0, 10) : '');
       setCurrency(me.currency);
       setTimezone(me.timezone);
       setThemeVal(me.settings?.theme || 'system');
@@ -107,6 +111,7 @@ export function SettingsPage() {
         method: 'PATCH',
         body: JSON.stringify({
           name,
+          dateOfBirth: dateOfBirth || null,
           currency,
           timezone,
           theme: themeVal,
@@ -124,6 +129,7 @@ export function SettingsPage() {
         currency: updated.currency,
         locale: updated.locale,
         emailVerifiedAt: updated.emailVerifiedAt,
+        dateOfBirth: updated.dateOfBirth ?? null,
       });
       setTheme(themeVal);
       setSaved(true);
@@ -155,11 +161,16 @@ export function SettingsPage() {
 
   return (
     <div className="space-y-6 max-w-3xl">
-      <div>
-        <h1 className="text-2xl font-bold">Profile, Privacy & Settings</h1>
-        <p className="text-sm text-slate-500">
-          Manage currency, quiet hours, notifications, data export, and account deletion.
-        </p>
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <div>
+          <h1 className="text-2xl font-bold">Profile, Privacy & Settings</h1>
+          <p className="text-sm text-slate-500">
+            Manage personal details, date of birth, quiet hours, password, data export, and account deletion.
+          </p>
+        </div>
+        <span className="text-xs font-semibold px-2.5 py-1 rounded-full bg-brand-50 dark:bg-brand-950 text-brand-700 dark:text-brand-200 border border-brand-200 dark:border-brand-800">
+          Kendra v{APP_VERSION}
+        </span>
       </div>
 
       <form
@@ -175,6 +186,15 @@ export function SettingsPage() {
             <input
               value={name}
               onChange={(e) => setName(e.target.value)}
+              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+            />
+          </div>
+          <div>
+            <label className="text-xs font-medium text-slate-500 block mb-1">Date of Birth</label>
+            <input
+              type="date"
+              value={dateOfBirth}
+              onChange={(e) => setDateOfBirth(e.target.value)}
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
             />
           </div>

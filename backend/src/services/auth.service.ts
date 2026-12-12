@@ -50,6 +50,7 @@ export async function registerUser(input: {
   email: string;
   password: string;
   name: string;
+  dateOfBirth?: string | null;
   timezone?: string;
   currency?: string;
 }) {
@@ -60,6 +61,7 @@ export async function registerUser(input: {
   }
 
   const passwordHash = await bcrypt.hash(input.password, 12);
+  const dob = input.dateOfBirth ? new Date(`${input.dateOfBirth.slice(0, 10)}T00:00:00Z`) : null;
 
   const user = await prisma.$transaction(async (tx) => {
     const created = await tx.user.create({
@@ -67,6 +69,7 @@ export async function registerUser(input: {
         email,
         passwordHash,
         name: input.name.trim(),
+        dateOfBirth: dob,
         timezone: input.timezone || 'Asia/Kolkata',
         currency: input.currency || 'INR',
       },
@@ -122,6 +125,7 @@ export async function registerUser(input: {
       currency: user.currency,
       locale: user.locale,
       emailVerifiedAt: user.emailVerifiedAt,
+      dateOfBirth: user.dateOfBirth ? user.dateOfBirth.toISOString().slice(0, 10) : null,
       role: user.role,
       isBlocked: user.isBlocked,
       allowedModules: normalizeAllowedModules(user.allowedModules),
@@ -202,6 +206,7 @@ export async function loginUser(input: { email: string; password: string; ip?: s
       currency: user.currency,
       locale: user.locale,
       emailVerifiedAt: user.emailVerifiedAt,
+      dateOfBirth: user.dateOfBirth ? user.dateOfBirth.toISOString().slice(0, 10) : null,
       role: user.role,
       isBlocked: user.isBlocked,
       allowedModules: normalizeAllowedModules(user.allowedModules),

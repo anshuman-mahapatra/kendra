@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
+import { Capacitor } from '@capacitor/core';
 import {
   Sparkles,
   Check,
@@ -19,6 +20,11 @@ import {
   Briefcase,
   User,
   Calendar,
+  Target,
+  Wallet,
+  BookLock,
+  Inbox,
+  Timer,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { formatCurrency, formatRelativeDate, formatShortDate, todayISO } from '../lib/format';
@@ -137,6 +143,7 @@ const PRIORITY_STYLE: Record<string, string> = {
 };
 
 export function DashboardPage() {
+  const isNativeApk = Capacitor.isNativePlatform();
   const { user, activeWorkspace, setActiveWorkspace, showToast } = useAppStore();
   const qc = useQueryClient();
   const [scoreInfoOpen, setScoreInfoOpen] = useState(false);
@@ -662,9 +669,82 @@ export function DashboardPage() {
         </section>
       </div>
 
-      {/* D. Up Next Agenda Timeline (Personal & Professional Workspace Boundaries) */}
-      <section
-        aria-label="Up Next Schedule"
+      {/* Simpler, Clean Mobile Quick Access Grid for APK (without Up Next / Top Priorities / Habits Check-In / Upcoming Reminders) */}
+      {isNativeApk ? (
+        <section aria-label="Quick Modules" className="space-y-3">
+          <div className="flex items-center justify-between">
+            <h2 className="font-semibold text-base">Command Center Modules</h2>
+            <span className="text-xs text-slate-500">Tap to open</span>
+          </div>
+          <div className="grid grid-cols-2 gap-3">
+            {[
+              {
+                to: '/tasks',
+                title: 'Tasks & Priorities',
+                stat: `${data.counts.openTasks} open`,
+                icon: Target,
+                tone: 'bg-brand-50 dark:bg-brand-950/50 text-brand-700 dark:text-brand-200 border-brand-200/80 dark:border-brand-800',
+              },
+              {
+                to: '/habits',
+                title: 'Habits',
+                stat: `${data.counts.dueHabits} due today`,
+                icon: Flame,
+                tone: 'bg-amber-50 dark:bg-amber-950/40 text-amber-700 dark:text-amber-200 border-amber-200/80 dark:border-amber-800',
+              },
+              {
+                to: '/focus',
+                title: 'Focus Mode',
+                stat: `${data.counts.todayFocusMinutes}m today`,
+                icon: Timer,
+                tone: 'bg-emerald-50 dark:bg-emerald-950/40 text-emerald-700 dark:text-emerald-200 border-emerald-200/80 dark:border-emerald-800',
+              },
+              {
+                to: '/inbox',
+                title: 'Life Inbox',
+                stat: `${data.counts.inboxUntriaged} to triage`,
+                icon: Inbox,
+                tone: 'bg-sky-50 dark:bg-sky-950/40 text-sky-700 dark:text-sky-200 border-sky-200/80 dark:border-sky-800',
+              },
+              {
+                to: '/finance',
+                title: 'Finance',
+                stat: 'Budgets & SIPs',
+                icon: Wallet,
+                tone: 'bg-indigo-50 dark:bg-indigo-950/40 text-indigo-700 dark:text-indigo-200 border-indigo-200/80 dark:border-indigo-800',
+              },
+              {
+                to: '/journal',
+                title: 'Journal',
+                stat: 'Encrypted Vault',
+                icon: BookLock,
+                tone: 'bg-violet-50 dark:bg-violet-950/40 text-violet-700 dark:text-violet-200 border-violet-200/80 dark:border-violet-800',
+              },
+            ].map((tile) => {
+              const TileIcon = tile.icon;
+              return (
+                <Link
+                  key={tile.to}
+                  to={tile.to}
+                  className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4 flex flex-col justify-between gap-3 hover:border-brand-400 transition-colors shadow-sm"
+                >
+                  <div className={`w-9 h-9 rounded-xl border flex items-center justify-center ${tile.tone}`}>
+                    <TileIcon className="w-4 h-4" />
+                  </div>
+                  <div>
+                    <div className="font-semibold text-sm">{tile.title}</div>
+                    <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">{tile.stat}</div>
+                  </div>
+                </Link>
+              );
+            })}
+          </div>
+        </section>
+      ) : (
+        <>
+          {/* D. Up Next Agenda Timeline (Personal & Professional Workspace Boundaries) */}
+          <section
+            aria-label="Up Next Schedule"
         className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3"
       >
         <div className="flex flex-wrap items-center justify-between gap-3">
@@ -1235,6 +1315,8 @@ export function DashboardPage() {
         initialDate={selectedRemDate || todayISO()}
         onClose={() => setCalendarOpen(false)}
       />
+        </>
+      )}
     </div>
   );
 }
