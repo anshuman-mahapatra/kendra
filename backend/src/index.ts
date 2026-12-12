@@ -7,7 +7,7 @@ import { processDueReminders } from './services/notifications.service';
 const app = createApp();
 
 const server = app.listen(env.PORT, () => {
-  console.log(`LifeOS API running on http://localhost:${env.PORT}`);
+  console.log(`Kendra API running on http://localhost:${env.PORT}`);
   console.log(`OpenAPI Docs at http://localhost:${env.PORT}/api/docs`);
 });
 

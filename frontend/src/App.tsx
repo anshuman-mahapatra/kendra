@@ -26,6 +26,7 @@ const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ de
 const FocusPage = lazy(() => import('./pages/FocusPage').then((m) => ({ default: m.FocusPage })));
 const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
 const DevOpsPage = lazy(() => import('./pages/DevOpsPage').then((m) => ({ default: m.DevOpsPage })));
+const LegalPage = lazy(() => import('./pages/LegalPage').then((m) => ({ default: m.LegalPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -78,6 +79,8 @@ export function App() {
             <Route path="/verify-email" element={<VerifyEmailPage />} />
             <Route path="/forgot-password" element={<ForgotResetPasswordPage />} />
             <Route path="/reset-password" element={<ForgotResetPasswordPage />} />
+            <Route path="/privacy" element={<LegalPage mode="privacy" />} />
+            <Route path="/terms" element={<LegalPage mode="terms" />} />
 
             {/* Public landing page when signed out; Command Center Dashboard when signed in */}
             <Route path="/" element={<RootEntry />}>

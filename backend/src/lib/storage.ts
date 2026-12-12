@@ -4,7 +4,7 @@ import path from 'path';
 import crypto from 'crypto';
 
 const STORAGE_ROOT = process.env.VERCEL
-  ? path.join(os.tmpdir(), 'lifeos-documents')
+  ? path.join(os.tmpdir(), 'kendra-documents')
   : path.resolve(process.cwd(), 'storage', 'documents');
 
 function ensureStorageDir(): void {

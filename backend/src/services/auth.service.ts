@@ -118,6 +118,15 @@ export async function registerUser(input: {
     data: { userId: user.id, action: 'USER_REGISTERED' },
   });
 
+  await prisma.notification.create({
+    data: {
+      userId: user.id,
+      type: 'SYSTEM',
+      title: 'Welcome to Kendra Command Center',
+      body: 'Your Personal Command Center is ready. Capture top priorities, track habits, and explore your 5-domain Life Score.',
+    },
+  });
+
   const tokens = await issueTokens(user.id, user.email);
   return {
     user: {

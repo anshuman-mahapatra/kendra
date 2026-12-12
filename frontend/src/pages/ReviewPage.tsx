@@ -87,7 +87,7 @@ export function ReviewPage() {
       </div>
 
       {s?.intelligenceSummary && (
-        <div className="rounded-2xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 p-4 text-sm text-brand-900 dark:text-brand-100">
+        <div className="rounded-2xl bg-indigo-50 dark:bg-indigo-950/60 border border-indigo-200 dark:border-indigo-800 p-4 text-sm text-indigo-950 dark:text-indigo-100">
           {s.intelligenceSummary}
         </div>
       )}
