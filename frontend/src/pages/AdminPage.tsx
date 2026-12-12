@@ -21,6 +21,8 @@ import {
   Sliders,
 } from 'lucide-react';
 import { BrandLogo } from '../components/BrandLogo';
+import { ConfirmPasswordInput, PasswordInput } from '../components/PasswordInput';
+import { evaluatePassword } from '../lib/password';
 import { apiFetch } from '../lib/api';
 import { useAppStore, UserProfile } from '../store/useAppStore';
 
@@ -190,19 +192,12 @@ function AdminLoginGate() {
               className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
             />
           </div>
-          <div>
-            <label className="text-xs font-medium text-slate-600 dark:text-slate-300 block mb-1">
-              Password
-            </label>
-            <input
-              type="password"
-              required
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              placeholder="Enter administrator password"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-            />
-          </div>
+          <PasswordInput
+            label="Password"
+            value={password}
+            onChange={setPassword}
+            placeholder="Enter administrator password"
+          />
 
           {error && (
             <p className="text-xs text-rose-600 dark:text-rose-400 font-medium">{error}</p>
@@ -259,6 +254,7 @@ export function AdminPage() {
   const [newName, setNewName] = useState('');
   const [newEmail, setNewEmail] = useState('');
   const [newPassword, setNewPassword] = useState('');
+  const [newConfirmPassword, setNewConfirmPassword] = useState('');
   const [newRole, setNewRole] = useState<'USER' | 'ADMIN'>('USER');
   const [newModules, setNewModules] = useState<string[]>(ALL_MODULES.map((m) => m.key));
 
@@ -273,6 +269,7 @@ export function AdminPage() {
 
   const [resetTarget, setResetTarget] = useState<AdminUserRow | null>(null);
   const [resetPwd, setResetPwd] = useState('');
+  const [resetConfirmPwd, setResetConfirmPwd] = useState('');
 
   // Admin own password change
   const [curPw, setCurPw] = useState('');
@@ -283,6 +280,7 @@ export function AdminPage() {
   const [admName, setAdmName] = useState('');
   const [admEmail, setAdmEmail] = useState('');
   const [admPassword, setAdmPassword] = useState('');
+  const [admConfirmPassword, setAdmConfirmPassword] = useState('');
 
   const isAdmin = Boolean(accessToken && user?.role === 'ADMIN');
 
@@ -353,11 +351,13 @@ export function AdminPage() {
       setNewName('');
       setNewEmail('');
       setNewPassword('');
+      setNewConfirmPassword('');
       setNewRole('USER');
       setNewModules(ALL_MODULES.map((m) => m.key));
       setAdmName('');
       setAdmEmail('');
       setAdmPassword('');
+      setAdmConfirmPassword('');
       qc.invalidateQueries({ queryKey: ['admin-users'] });
       qc.invalidateQueries({ queryKey: ['admin-overview'] });
       flash('ok', 'Account created successfully.');
@@ -397,6 +397,7 @@ export function AdminPage() {
     onSuccess: () => {
       setResetTarget(null);
       setResetPwd('');
+      setResetConfirmPwd('');
       qc.invalidateQueries({ queryKey: ['admin-logs'] });
       flash('ok', 'User password reset and active refresh tokens revoked.');
     },
@@ -753,6 +754,7 @@ export function AdminPage() {
                                 onClick={() => {
                                   setResetTarget(u);
                                   setResetPwd('');
+                                  setResetConfirmPwd('');
                                 }}
                                 className="inline-flex items-center gap-1 px-2.5 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                               >
@@ -1108,6 +1110,11 @@ export function AdminPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const ev = evaluatePassword(nextPw);
+                if (!ev.isValid) {
+                  flash('err', ev.firstError || 'Password does not meet requirements.');
+                  return;
+                }
                 if (nextPw !== confirmPw) {
                   flash('err', 'New passwords do not match.');
                   return;
@@ -1123,31 +1130,24 @@ export function AdminPage() {
                 Updates password for <strong>{user?.email}</strong> and rotates active session tokens.
               </p>
               <div className="space-y-3">
-                <input
-                  required
-                  type="password"
+                <PasswordInput
+                  label="Current Password"
                   value={curPw}
-                  onChange={(e) => setCurPw(e.target.value)}
+                  onChange={setCurPw}
                   placeholder="Current password"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
                 />
-                <input
-                  required
-                  minLength={8}
-                  type="password"
+                <PasswordInput
+                  label="New Password (8–16 chars)"
                   value={nextPw}
-                  onChange={(e) => setNextPw(e.target.value)}
-                  placeholder="New password (min 8 characters)"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                  onChange={setNextPw}
+                  showRules
+                  placeholder="8–16 chars with upper, lower, number & sign"
                 />
-                <input
-                  required
-                  minLength={8}
-                  type="password"
-                  value={confirmPw}
-                  onChange={(e) => setConfirmPw(e.target.value)}
-                  placeholder="Confirm new password"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                <ConfirmPasswordInput
+                  password={nextPw}
+                  confirmValue={confirmPw}
+                  onChange={setConfirmPw}
+                  label="Confirm New Password"
                 />
               </div>
               <button
@@ -1162,6 +1162,15 @@ export function AdminPage() {
             <form
               onSubmit={(e) => {
                 e.preventDefault();
+                const ev = evaluatePassword(admPassword);
+                if (!ev.isValid) {
+                  flash('err', ev.firstError || 'Password does not meet complexity rules.');
+                  return;
+                }
+                if (admPassword !== admConfirmPassword) {
+                  flash('err', 'Passwords do not match.');
+                  return;
+                }
                 createUserMutation.mutate({
                   name: admName,
                   email: admEmail,
@@ -1194,14 +1203,18 @@ export function AdminPage() {
                   placeholder="Admin email"
                   className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
                 />
-                <input
-                  required
-                  minLength={8}
-                  type="password"
+                <PasswordInput
+                  label="Initial Password (8–16 chars)"
                   value={admPassword}
-                  onChange={(e) => setAdmPassword(e.target.value)}
-                  placeholder="Initial password (min 8 characters)"
-                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+                  onChange={setAdmPassword}
+                  showRules
+                  placeholder="8–16 chars with upper, lower, number & sign"
+                />
+                <ConfirmPasswordInput
+                  password={admPassword}
+                  confirmValue={admConfirmPassword}
+                  onChange={setAdmConfirmPassword}
+                  label="Confirm Password"
                 />
               </div>
               <button
@@ -1226,6 +1239,15 @@ export function AdminPage() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
+              const ev = evaluatePassword(newPassword);
+              if (!ev.isValid) {
+                flash('err', ev.firstError || 'Password does not meet complexity rules.');
+                return;
+              }
+              if (newPassword !== newConfirmPassword) {
+                flash('err', 'Passwords do not match.');
+                return;
+              }
               createUserMutation.mutate({
                 name: newName,
                 email: newEmail,
@@ -1256,23 +1278,31 @@ export function AdminPage() {
                 placeholder="Email address"
                 className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
               />
-              <input
-                required
-                minLength={8}
-                type="password"
-                value={newPassword}
-                onChange={(e) => setNewPassword(e.target.value)}
-                placeholder="Password (min 8 chars)"
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-              />
               <select
                 value={newRole}
                 onChange={(e) => setNewRole(e.target.value as 'USER' | 'ADMIN')}
-                className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
+                className="sm:col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
               >
                 <option value="USER">Standard User</option>
                 <option value="ADMIN">Administrator</option>
               </select>
+              <div className="sm:col-span-2">
+                <PasswordInput
+                  label="Password (8–16 chars)"
+                  value={newPassword}
+                  onChange={setNewPassword}
+                  showRules
+                  placeholder="8–16 chars with upper, lower, number & sign"
+                />
+              </div>
+              <div className="sm:col-span-2">
+                <ConfirmPasswordInput
+                  password={newPassword}
+                  confirmValue={newConfirmPassword}
+                  onChange={setNewConfirmPassword}
+                  label="Confirm Password"
+                />
+              </div>
             </div>
 
             {newRole === 'USER' && (
@@ -1479,6 +1509,15 @@ export function AdminPage() {
             onClick={(e) => e.stopPropagation()}
             onSubmit={(e) => {
               e.preventDefault();
+              const ev = evaluatePassword(resetPwd);
+              if (!ev.isValid) {
+                flash('err', ev.firstError || 'Password does not meet complexity rules.');
+                return;
+              }
+              if (resetPwd !== resetConfirmPwd) {
+                flash('err', 'Passwords do not match.');
+                return;
+              }
               resetPasswordMutation.mutate();
             }}
             className="w-full max-w-md rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4 shadow-xl"
@@ -1487,19 +1526,27 @@ export function AdminPage() {
             <p className="text-xs text-slate-500">
               Set a new password for <strong>{resetTarget.name}</strong> ({resetTarget.email}). Existing active refresh sessions will be revoked immediately.
             </p>
-            <input
-              required
-              minLength={8}
-              type="text"
+            <PasswordInput
+              label="New Password (8–16 chars)"
               value={resetPwd}
-              onChange={(e) => setResetPwd(e.target.value)}
-              placeholder="Enter new password (min 8 characters)"
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm font-mono"
+              onChange={setResetPwd}
+              showRules
+              placeholder="8–16 chars with upper, lower, number & sign"
+            />
+            <ConfirmPasswordInput
+              password={resetPwd}
+              confirmValue={resetConfirmPwd}
+              onChange={setResetConfirmPwd}
+              label="Confirm New Password"
             />
             <div className="flex justify-between items-center pt-1">
               <button
                 type="button"
-                onClick={() => setResetPwd(`Kendra#${Math.random().toString(36).slice(2, 8)}`)}
+                onClick={() => {
+                  const gen = `Kendra#${Math.floor(10 + Math.random() * 89)}aZ`;
+                  setResetPwd(gen);
+                  setResetConfirmPwd(gen);
+                }}
                 className="text-xs font-medium text-brand-600 hover:underline"
               >
                 Generate Strong Password

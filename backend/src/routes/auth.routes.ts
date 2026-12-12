@@ -9,17 +9,24 @@ import { authRateLimiter } from '../middleware/rateLimit';
 import { validateBody } from '../middleware/validate';
 import * as authService from '../services/auth.service';
 import { invalidateDashboardCache } from '../services/dashboard.service';
+import { strongPasswordSchema } from '../config/password';
 
 export const authRouter = Router();
 export const meRouter = Router();
 
-const registerSchema = z.object({
-  email: z.string().email(),
-  password: z.string().min(8).max(128),
-  name: z.string().min(1).max(120),
-  timezone: z.string().optional(),
-  currency: z.string().min(3).max(5).optional(),
-});
+const registerSchema = z
+  .object({
+    email: z.string().email(),
+    password: strongPasswordSchema,
+    confirmPassword: z.string().optional(),
+    name: z.string().min(1).max(120),
+    timezone: z.string().optional(),
+    currency: z.string().min(3).max(5).optional(),
+  })
+  .refine((data) => data.confirmPassword === undefined || data.password === data.confirmPassword, {
+    message: 'Passwords do not match',
+    path: ['confirmPassword'],
+  });
 
 const loginSchema = z.object({
   email: z.string().email(),
@@ -40,7 +47,7 @@ const forgotSchema = z.object({
 
 const resetSchema = z.object({
   token: z.string().min(10),
-  newPassword: z.string().min(8).max(128),
+  newPassword: strongPasswordSchema,
 });
 
 authRouter.post(
@@ -117,7 +124,7 @@ authRouter.post(
   validateBody(
     z.object({
       currentPassword: z.string().min(1),
-      newPassword: z.string().min(8).max(128),
+      newPassword: strongPasswordSchema,
     })
   ),
   asyncHandler(async (req: AuthenticatedRequest, res) => {

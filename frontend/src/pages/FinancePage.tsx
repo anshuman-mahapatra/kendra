@@ -51,6 +51,29 @@ export function FinancePage() {
   const [budgetCategoryId, setBudgetCategoryId] = useState('');
   const [budgetLimit, setBudgetLimit] = useState('');
   const [alertBanner, setAlertBanner] = useState<string | null>(null);
+  const [newAccName, setNewAccName] = useState('');
+  const [newAccType, setNewAccType] = useState<'BANK' | 'CASH' | 'CARD' | 'WALLET'>('BANK');
+  const [newAccBal, setNewAccBal] = useState('');
+  const [showAccForm, setShowAccForm] = useState(false);
+
+  const createAccount = useMutation({
+    mutationFn: () =>
+      apiFetch('/accounts', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: newAccName,
+          type: newAccType,
+          openingBalance: newAccBal ? Number(newAccBal) : 0,
+        }),
+      }),
+    onSuccess: () => {
+      setNewAccName('');
+      setNewAccBal('');
+      setShowAccForm(false);
+      qc.invalidateQueries({ queryKey: ['accounts'] });
+      qc.invalidateQueries({ queryKey: ['finance-summary'] });
+    },
+  });
 
   const { data: summary } = useQuery({
     queryKey: ['finance-summary', month],
@@ -186,13 +209,72 @@ export function FinancePage() {
           <h1 className="text-2xl font-bold">Finance & Budgets</h1>
           <p className="text-sm text-slate-500">Track accounts, cash flow, category budgets, and savings rate.</p>
         </div>
-        <input
-          type="month"
-          value={month}
-          onChange={(e) => setMonth(e.target.value)}
-          className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm"
-        />
+        <div className="flex items-center gap-2">
+          <button
+            type="button"
+            onClick={() => setShowAccForm((v) => !v)}
+            className="px-3 py-1.5 rounded-lg border border-slate-300 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
+          >
+            + Add Account
+          </button>
+          <input
+            type="month"
+            value={month}
+            onChange={(e) => setMonth(e.target.value)}
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm"
+          />
+        </div>
       </div>
+
+      {(accounts.length === 0 || showAccForm) && (
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            createAccount.mutate();
+          }}
+          className="rounded-2xl bg-brand-50/70 dark:bg-brand-950/30 border border-brand-200 dark:border-brand-800 p-4 space-y-3"
+        >
+          <div className="text-sm font-semibold">
+            {accounts.length === 0
+              ? 'Add your first bank, cash, or wallet account to start tracking'
+              : 'Add another financial account'}
+          </div>
+          <div className="grid grid-cols-1 sm:grid-cols-4 gap-3">
+            <input
+              required
+              value={newAccName}
+              onChange={(e) => setNewAccName(e.target.value)}
+              placeholder="Account name (e.g. HDFC Savings)"
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
+            />
+            <select
+              value={newAccType}
+              onChange={(e) => setNewAccType(e.target.value as 'BANK' | 'CASH' | 'CARD' | 'WALLET')}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
+            >
+              <option value="BANK">Bank Account</option>
+              <option value="CASH">Cash</option>
+              <option value="CARD">Card</option>
+              <option value="WALLET">Digital Wallet</option>
+            </select>
+            <input
+              type="number"
+              step="0.01"
+              value={newAccBal}
+              onChange={(e) => setNewAccBal(e.target.value)}
+              placeholder="Opening balance (optional)"
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
+            />
+            <button
+              type="submit"
+              disabled={createAccount.isPending}
+              className="rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2"
+            >
+              {createAccount.isPending ? 'Saving...' : 'Save Account'}
+            </button>
+          </div>
+        </form>
+      )}
 
       {alertBanner && (
         <div className="rounded-xl bg-rose-50 dark:bg-rose-950/50 border border-rose-200 dark:border-rose-800 p-4 flex items-center gap-3 text-sm text-rose-700 dark:text-rose-200">

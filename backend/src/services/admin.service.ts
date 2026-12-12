@@ -254,24 +254,8 @@ export async function createAdminUser(
       },
     });
 
-    await tx.account.createMany({
-      data: [
-        { userId: user.id, name: 'Main Bank', type: 'BANK', openingBalance: 0 },
-        { userId: user.id, name: 'Cash Wallet', type: 'CASH', openingBalance: 0 },
-      ],
-    });
-
     await tx.category.createMany({
       data: DEFAULT_CATEGORIES.map((c) => ({ userId: user.id, name: c.name, type: c.type })),
-    });
-
-    await tx.notification.create({
-      data: {
-        userId: user.id,
-        type: 'SYSTEM',
-        title: 'Welcome to Kendra Command Center',
-        body: 'Your account was provisioned by an administrator. Start organizing priorities and habits anytime.',
-      },
     });
 
     await tx.auditLog.create({

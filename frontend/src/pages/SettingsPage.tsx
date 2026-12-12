@@ -3,6 +3,8 @@ import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import { Download, Trash2, Mail } from 'lucide-react';
 import { useNavigate } from 'react-router-dom';
 import { API_BASE, apiFetch } from '../lib/api';
+import { ConfirmPasswordInput, PasswordInput } from '../components/PasswordInput';
+import { evaluatePassword } from '../lib/password';
 import { useAppStore, ThemeMode } from '../store/useAppStore';
 
 interface MeResponse {
@@ -249,6 +251,11 @@ export function SettingsPage() {
       <form
         onSubmit={(e) => {
           e.preventDefault();
+          const ev = evaluatePassword(newPassword);
+          if (!ev.isValid) {
+            setPwErr(ev.firstError || 'New password does not meet requirements.');
+            return;
+          }
           if (newPassword !== confirmPassword) {
             setPwErr('New passwords do not match');
             return;
@@ -258,32 +265,25 @@ export function SettingsPage() {
         className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
       >
         <h2 className="font-semibold">Change Password</h2>
-        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
-          <input
-            required
-            type="password"
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-4 items-start">
+          <PasswordInput
+            label="Current Password"
             value={currentPassword}
-            onChange={(e) => setCurrentPassword(e.target.value)}
+            onChange={setCurrentPassword}
             placeholder="Current password"
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
           />
-          <input
-            required
-            minLength={8}
-            type="password"
+          <PasswordInput
+            label="New Password (8–16 chars)"
             value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="New password (min 8 chars)"
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+            onChange={setNewPassword}
+            showRules
+            placeholder="New password"
           />
-          <input
-            required
-            minLength={8}
-            type="password"
-            value={confirmPassword}
-            onChange={(e) => setConfirmPassword(e.target.value)}
-            placeholder="Confirm new password"
-            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+          <ConfirmPasswordInput
+            password={newPassword}
+            confirmValue={confirmPassword}
+            onChange={setConfirmPassword}
+            label="Confirm New Password"
           />
         </div>
         {pwMsg && <p className="text-xs text-emerald-600 font-medium">{pwMsg}</p>}

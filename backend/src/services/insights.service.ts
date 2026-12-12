@@ -118,22 +118,17 @@ export async function generateRuleBasedInsights(userId: string) {
     }
   }
 
-  if (generated.length === 0) {
-    generated.push({
-      type: 'GETTING_STARTED',
-      text: 'Track 10 days of sleep, tasks, habits, and spending to unlock cross-domain insights.',
+  await prisma.insight.deleteMany({ where: { userId, source: 'RULE' } });
+  if (generated.length > 0) {
+    await prisma.insight.createMany({
+      data: generated.map((g) => ({
+        userId,
+        type: g.type,
+        text: g.text,
+        source: 'RULE',
+      })),
     });
   }
-
-  await prisma.insight.deleteMany({ where: { userId, source: 'RULE' } });
-  await prisma.insight.createMany({
-    data: generated.map((g) => ({
-      userId,
-      type: g.type,
-      text: g.text,
-      source: 'RULE',
-    })),
-  });
 
   return prisma.insight.findMany({
     where: { userId },

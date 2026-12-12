@@ -4,6 +4,7 @@ import { decryptField, encryptField, hashToken } from '../src/lib/crypto';
 import { computeHabitStats } from '../src/services/habits.service';
 import { isWithinQuietHours } from '../src/services/notifications.service';
 import { resolveModuleFromPath } from '../src/config/modules';
+import { strongPasswordSchema } from '../src/config/password';
 
 describe('Security & Crypto utilities', () => {
   it('encrypts and decrypts journal entries at rest using AES-256-GCM', () => {
@@ -122,5 +123,15 @@ describe('API Authentication & Health endpoint', () => {
     expect(resolveModuleFromPath('/devops/resources')).toBe('devops');
     expect(resolveModuleFromPath('/journal')).toBe('journal');
     expect(resolveModuleFromPath('/me/export')).toBeNull();
+  });
+
+  it('enforces strong 8-16 char passwords with upper, lower, digit, and symbol', () => {
+    expect(strongPasswordSchema.safeParse('Abcdef1!').success).toBe(true);
+    expect(strongPasswordSchema.safeParse('Abc1!').success).toBe(false); // too short (<8)
+    expect(strongPasswordSchema.safeParse('Abcdefgh12345678!').success).toBe(false); // too long (>16)
+    expect(strongPasswordSchema.safeParse('abcdef1!').success).toBe(false); // missing uppercase
+    expect(strongPasswordSchema.safeParse('ABCDEF1!').success).toBe(false); // missing lowercase
+    expect(strongPasswordSchema.safeParse('Abcdefgh!').success).toBe(false); // missing number
+    expect(strongPasswordSchema.safeParse('Abcdef12').success).toBe(false); // missing symbol
   });
 });

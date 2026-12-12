@@ -302,12 +302,85 @@ coreRouter.post(
 coreRouter.get(
   '/reminders',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const from = typeof req.query.from === 'string' ? req.query.from : undefined;
+    const to = typeof req.query.to === 'string' ? req.query.to : undefined;
     const data = await prisma.reminder.findMany({
-      where: { userId: req.user!.id },
+      where: {
+        userId: req.user!.id,
+        ...(from || to
+          ? {
+              remindAt: {
+                ...(from ? { gte: new Date(`${from}T00:00:00Z`) } : {}),
+                ...(to ? { lte: new Date(`${to}T23:59:59Z`) } : {}),
+              },
+            }
+          : {}),
+      },
       orderBy: { remindAt: 'asc' },
-      take: 30,
+      take: 500,
     });
     res.json({ success: true, data });
+  })
+);
+
+coreRouter.get(
+  '/calendar/range',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const now = new Date();
+    const defaultStart = `${now.getUTCFullYear()}-01-01`;
+    const defaultEnd = `${now.getUTCFullYear() + 3}-12-31`;
+    const startStr = typeof req.query.start === 'string' ? req.query.start.slice(0, 10) : defaultStart;
+    const endStr = typeof req.query.end === 'string' ? req.query.end.slice(0, 10) : defaultEnd;
+
+    const startDate = new Date(`${startStr}T00:00:00Z`);
+    const endDate = new Date(`${endStr}T23:59:59Z`);
+    const userId = req.user!.id;
+
+    const [reminders, tasks, agendaEvents] = await Promise.all([
+      prisma.reminder.findMany({
+        where: { userId, remindAt: { gte: startDate, lte: endDate } },
+        orderBy: { remindAt: 'asc' },
+      }),
+      prisma.task.findMany({
+        where: { userId, deletedAt: null, parentTaskId: null, dueAt: { gte: startDate, lte: endDate } },
+        orderBy: { dueAt: 'asc' },
+        select: {
+          id: true,
+          title: true,
+          status: true,
+          priority: true,
+          dueAt: true,
+          scheduledTime: true,
+          estimatedMinutes: true,
+          workspace: true,
+        },
+      }),
+      prisma.agendaEvent.findMany({
+        where: { userId, eventDate: { gte: startDate, lte: endDate } },
+        orderBy: [{ eventDate: 'asc' }, { startTime: 'asc' }],
+      }),
+    ]);
+
+    res.json({
+      success: true,
+      data: {
+        start: startStr,
+        end: endStr,
+        reminders: reminders.map((r) => ({ ...r, amount: r.amount !== null ? Number(r.amount) : null })),
+        tasks,
+        agendaEvents,
+      },
+    });
+  })
+);
+
+coreRouter.delete(
+  '/reminders/:id',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    await prisma.reminder.deleteMany({
+      where: { id: String(req.params.id), userId: req.user!.id },
+    });
+    res.json({ success: true, data: { deleted: true } });
   })
 );
 

@@ -18,10 +18,12 @@ import {
   Plus,
   Briefcase,
   User,
+  Calendar,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { formatCurrency, formatRelativeDate, formatShortDate, todayISO } from '../lib/format';
 import { useAppStore, WorkspaceScope } from '../store/useAppStore';
+import { ReminderCalendarModal } from '../components/ReminderCalendarModal';
 
 interface TaskSummary {
   id: string;
@@ -142,6 +144,17 @@ export function DashboardPage() {
   const [evTitle, setEvTitle] = useState('');
   const [evTime, setEvTime] = useState('16:00');
   const [evWorkspace, setEvWorkspace] = useState<'PERSONAL' | 'PROFESSIONAL'>('PERSONAL');
+
+  // Upcoming Reminders interactive date filter, quick add for any date & multi-year calendar
+  const [calendarOpen, setCalendarOpen] = useState(false);
+  const [selectedRemDate, setSelectedRemDate] = useState<string | null>(null);
+  const [addingRem, setAddingRem] = useState(false);
+  const [remKind, setRemKind] = useState<'REMINDER' | 'TASK' | 'EVENT'>('REMINDER');
+  const [remTitle, setRemTitle] = useState('');
+  const [remDate, setRemDate] = useState(todayISO());
+  const [remTime, setRemTime] = useState('09:30');
+  const [remAmount, setRemAmount] = useState('');
+  const [remPriority, setRemPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
 
   const queryKey = ['dashboard-today', activeWorkspace];
   const { data, isLoading } = useQuery({
@@ -291,6 +304,54 @@ export function DashboardPage() {
     },
   });
 
+  const addDatedEntry = useMutation({
+    mutationFn: async () => {
+      if (remKind === 'REMINDER') {
+        return apiFetch('/reminders', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: remTitle,
+            remindAt: `${remDate}T${remTime || '09:00'}:00.000Z`,
+            refType: remAmount ? 'BILL' : 'CUSTOM',
+            amount: remAmount ? Number(remAmount) : null,
+            channel: 'BOTH',
+          }),
+        });
+      }
+      if (remKind === 'TASK') {
+        return apiFetch('/tasks', {
+          method: 'POST',
+          body: JSON.stringify({
+            title: remTitle,
+            dueAt: `${remDate}T18:00:00.000Z`,
+            scheduledTime: remTime || undefined,
+            priority: remPriority,
+            workspace: activeWorkspace === 'PROFESSIONAL' ? 'PROFESSIONAL' : 'PERSONAL',
+          }),
+        });
+      }
+      return apiFetch('/agenda-events', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: remTitle,
+          eventDate: remDate,
+          startTime: remTime || '09:30',
+          workspace: activeWorkspace === 'PROFESSIONAL' ? 'PROFESSIONAL' : 'PERSONAL',
+          category: 'Scheduled',
+        }),
+      });
+    },
+    onSuccess: () => {
+      setRemTitle('');
+      setRemAmount('');
+      setAddingRem(false);
+      qc.invalidateQueries({ queryKey: ['dashboard-today'] });
+      qc.invalidateQueries({ queryKey: ['calendar-range'] });
+      qc.invalidateQueries({ queryKey: ['tasks'] });
+      showToast(`Scheduled for ${remDate}`);
+    },
+  });
+
   const handleMarkReminderPaid = (r: ReminderSummary) => {
     completeReminder.mutate(r.id, {
       onSuccess: () => {
@@ -417,7 +478,10 @@ export function DashboardPage() {
           </div>
 
           <div className="pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-100">
-            <span>{data.briefing.insights[0]?.text}</span>
+            <span>
+              {data.briefing.insights[0]?.text ||
+                'Add your goals, tasks, habits, or health logs to build your daily picture.'}
+            </span>
             <Link
               to="/insights"
               className="inline-flex items-center gap-1 font-medium text-white hover:underline shrink-0"
@@ -477,7 +541,9 @@ export function DashboardPage() {
                     onClick={() => setScoreInfoOpen((v) => !v)}
                     className="underline decoration-dotted text-brand-700 dark:text-brand-300 font-medium"
                   >
-                    Baseline ({completeness.baselineDaysLogged}/{completeness.daysNeededForDelta}d)
+                    {completeness.activeDomains === 0
+                      ? 'Not calculated yet (0/5 domains)'
+                      : `Baseline (${completeness.baselineDaysLogged}/${completeness.daysNeededForDelta}d)`}
                   </button>
                 )}
               </div>
@@ -513,32 +579,37 @@ export function DashboardPage() {
           )}
 
           {/* Monthly 4-week sparkline trend */}
-          <div className="flex items-end justify-between gap-2 pt-1 pb-1 border-b border-slate-100 dark:border-slate-800">
-            <span className="text-xs text-slate-600 dark:text-slate-300">4-wk trend</span>
-            <div className="flex items-end gap-2">
-              {data.lifeScore.monthlyTrend.map((pt) => (
-                <div key={pt.label} className="flex flex-col items-center gap-0.5">
-                  <div
-                    className="w-5 rounded-t bg-brand-500/80 dark:bg-brand-400/80"
-                    style={{ height: `${Math.max(8, Math.round(pt.score * 0.28))}px` }}
-                    title={`${pt.label}: ${pt.score}`}
-                  />
-                  <span className="text-[10px] text-slate-500 dark:text-slate-400">{pt.label}</span>
-                </div>
-              ))}
+          {data.lifeScore.monthlyTrend.length > 0 && (
+            <div className="flex items-end justify-between gap-2 pt-1 pb-1 border-b border-slate-100 dark:border-slate-800">
+              <span className="text-xs text-slate-600 dark:text-slate-300">4-wk trend</span>
+              <div className="flex items-end gap-2">
+                {data.lifeScore.monthlyTrend.map((pt) => (
+                  <div key={pt.label} className="flex flex-col items-center gap-0.5">
+                    <div
+                      className="w-5 rounded-t bg-brand-500/80 dark:bg-brand-400/80"
+                      style={{ height: `${Math.max(8, Math.round(pt.score * 0.28))}px` }}
+                      title={`${pt.label}: ${pt.score}`}
+                    />
+                    <span className="text-[10px] text-slate-500 dark:text-slate-400">{pt.label}</span>
+                  </div>
+                ))}
+              </div>
             </div>
-          </div>
+          )}
 
           <div className="space-y-2">
             {domains.map(([key, val]) => {
               const weight = data.lifeScore.weights[key];
               const domDelta = data.lifeScore.domainDeltas[key];
-              const isLow = val < 50;
-              const barColor = isLow
-                ? 'bg-amber-500'
-                : val >= 75
-                  ? 'bg-emerald-600'
-                  : 'bg-brand-600';
+              const isLow = completeness.activeDomains > 0 && val > 0 && val < 50;
+              const barColor =
+                val === 0
+                  ? 'bg-slate-300 dark:bg-slate-700'
+                  : isLow
+                    ? 'bg-amber-500'
+                    : val >= 75
+                      ? 'bg-emerald-600'
+                      : 'bg-brand-600';
               return (
                 <div key={key}>
                   <div className="flex items-center justify-between text-xs mb-0.5 gap-2">
@@ -925,87 +996,245 @@ export function DashboardPage() {
           </div>
         </section>
 
-        {/* Card 3: Upcoming Reminders with 7-Day Mini Agenda */}
+        {/* Card 3: Upcoming Reminders with 7-Day Strip + Any-Date Add + Year / 3-Year Calendar */}
         <section
           aria-label="Upcoming Reminders"
           className="h-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4"
         >
           <div className="space-y-3">
-            <div className="flex items-center justify-between">
+            <div className="flex items-center justify-between gap-2">
               <h2 className="font-semibold text-base">Upcoming Reminders</h2>
-              <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                7-day mini agenda
-              </span>
-            </div>
-
-            {/* 7-day mini agenda strip */}
-            <div className="grid grid-cols-7 gap-1">
-              {data.sevenDayAgenda.map((day, idx) => (
-                <div
-                  key={day.date}
-                  className={`p-1.5 rounded-lg text-center border text-xs ${
-                    day.count > 0
-                      ? 'border-brand-300 bg-brand-50 dark:border-brand-700 dark:bg-brand-950/50'
-                      : idx === 0
-                        ? 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'
-                        : 'border-slate-200/70 dark:border-slate-800'
-                  }`}
+              <div className="flex items-center gap-1.5">
+                <button
+                  type="button"
+                  onClick={() => {
+                    setRemDate(selectedRemDate || todayISO());
+                    setAddingRem((v) => !v);
+                  }}
+                  className="inline-flex items-center gap-1 px-2 py-1 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
-                  <div className="text-[10px] text-slate-500 dark:text-slate-400">{day.dayShort}</div>
-                  <div className="font-semibold text-xs">{day.dayNum}</div>
-                  <div className="h-1.5 mt-0.5 flex justify-center">
-                    {day.count > 0 && <span className="w-1.5 h-1.5 rounded-full bg-brand-600" />}
-                  </div>
-                </div>
-              ))}
+                  <Plus className="w-3.5 h-3.5" /> Add
+                </button>
+                <button
+                  type="button"
+                  onClick={() => setCalendarOpen(true)}
+                  className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-brand-50 dark:bg-brand-950/60 border border-brand-200 dark:border-brand-800 text-brand-700 dark:text-brand-200 text-xs font-medium hover:bg-brand-100 dark:hover:bg-brand-900/60"
+                >
+                  <Calendar className="w-3.5 h-3.5" /> Calendar
+                </button>
+              </div>
             </div>
 
-            {data.upcomingReminders.length === 0 ? (
-              <div className="p-6 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-2">
-                <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
-                <p className="text-xs text-slate-600 dark:text-slate-300">
-                  All caught up — no reminders due in the next 7 days.
-                </p>
-              </div>
-            ) : (
-              <div className="space-y-2.5">
-                {data.upcomingReminders.map((r) => (
-                  <div
-                    key={r.id}
-                    className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 flex items-start justify-between gap-3"
+            {addingRem && (
+              <form
+                onSubmit={(e) => {
+                  e.preventDefault();
+                  addDatedEntry.mutate();
+                }}
+                className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/70 border border-slate-200 dark:border-slate-700 space-y-2.5"
+              >
+                <div className="grid grid-cols-3 gap-1 bg-white dark:bg-slate-900 p-0.5 rounded-lg text-xs border border-slate-200 dark:border-slate-700">
+                  {(['REMINDER', 'TASK', 'EVENT'] as const).map((k) => (
+                    <button
+                      key={k}
+                      type="button"
+                      onClick={() => setRemKind(k)}
+                      className={`py-1 rounded font-medium ${
+                        remKind === k ? 'bg-brand-600 text-white' : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {k === 'REMINDER' ? 'Reminder' : k === 'TASK' ? 'Task' : 'Event'}
+                    </button>
+                  ))}
+                </div>
+                <input
+                  required
+                  value={remTitle}
+                  onChange={(e) => setRemTitle(e.target.value)}
+                  placeholder={`New ${remKind.toLowerCase()} title...`}
+                  className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs"
+                />
+                <div className="grid grid-cols-2 gap-2">
+                  <input
+                    required
+                    type="date"
+                    value={remDate}
+                    onChange={(e) => setRemDate(e.target.value)}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs"
+                  />
+                  <input
+                    type="time"
+                    value={remTime}
+                    onChange={(e) => setRemTime(e.target.value)}
+                    className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2 py-1.5 text-xs"
+                  />
+                </div>
+                <div className="flex items-center gap-2">
+                  {remKind === 'REMINDER' && (
+                    <input
+                      type="number"
+                      step="0.01"
+                      value={remAmount}
+                      onChange={(e) => setRemAmount(e.target.value)}
+                      placeholder="Amount (optional)"
+                      className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs"
+                    />
+                  )}
+                  {remKind === 'TASK' && (
+                    <select
+                      value={remPriority}
+                      onChange={(e) =>
+                        setRemPriority(e.target.value as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT')
+                      }
+                      className="flex-1 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-1.5 text-xs"
+                    >
+                      <option value="LOW">Low</option>
+                      <option value="MEDIUM">Medium</option>
+                      <option value="HIGH">High</option>
+                      <option value="URGENT">Urgent</option>
+                    </select>
+                  )}
+                  <button
+                    type="submit"
+                    disabled={addDatedEntry.isPending}
+                    className="px-3 py-1.5 rounded-lg bg-brand-600 text-white text-xs font-semibold ml-auto"
                   >
-                    <div className="flex items-start gap-2.5 min-w-0">
-                      <CalendarClock className="w-4 h-4 text-brand-600 mt-0.5 shrink-0" />
-                      <div className="min-w-0">
-                        <div className="text-sm font-medium truncate">{r.title}</div>
-                        <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-1.5 mt-0.5">
-                          {r.amount !== null && (
-                            <span className="font-semibold text-slate-900 dark:text-slate-100">
-                              {formatCurrency(r.amount, user?.currency, user?.locale)}
-                            </span>
-                          )}
-                          <span>· {formatRelativeDate(r.remindAt)}</span>
-                          <span className="text-slate-500 dark:text-slate-400">
-                            ({formatShortDate(r.remindAt)})
-                          </span>
-                        </div>
-                      </div>
-                    </div>
+                    {addDatedEntry.isPending ? 'Saving...' : 'Save'}
+                  </button>
+                </div>
+              </form>
+            )}
 
+            {/* Interactive 7-day mini agenda strip */}
+            <div className="space-y-1.5">
+              <div className="flex items-center justify-between text-[11px] text-slate-500">
+                <span>
+                  {selectedRemDate ? `Showing ${selectedRemDate}` : 'Click a day to filter or view calendar'}
+                </span>
+                {selectedRemDate && (
+                  <button
+                    type="button"
+                    onClick={() => setSelectedRemDate(null)}
+                    className="text-brand-600 dark:text-brand-300 hover:underline font-medium"
+                  >
+                    Show all 7d
+                  </button>
+                )}
+              </div>
+              <div className="grid grid-cols-7 gap-1">
+                {data.sevenDayAgenda.map((day, idx) => {
+                  const isChosen = selectedRemDate === day.date;
+                  return (
+                    <button
+                      key={day.date}
+                      type="button"
+                      onClick={() =>
+                        setSelectedRemDate((prev) => (prev === day.date ? null : day.date))
+                      }
+                      className={`p-1.5 rounded-lg text-center border text-xs transition-colors ${
+                        isChosen
+                          ? 'border-brand-600 bg-brand-600 text-white'
+                          : day.count > 0
+                            ? 'border-brand-300 bg-brand-50 dark:border-brand-700 dark:bg-brand-950/50'
+                            : idx === 0
+                              ? 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'
+                              : 'border-slate-200/70 dark:border-slate-800 hover:border-slate-300'
+                      }`}
+                    >
+                      <div
+                        className={`text-[10px] ${
+                          isChosen ? 'text-indigo-100' : 'text-slate-500 dark:text-slate-400'
+                        }`}
+                      >
+                        {day.dayShort}
+                      </div>
+                      <div className="font-semibold text-xs">{day.dayNum}</div>
+                      <div className="h-1.5 mt-0.5 flex justify-center">
+                        {day.count > 0 && (
+                          <span
+                            className={`w-1.5 h-1.5 rounded-full ${
+                              isChosen ? 'bg-white' : 'bg-brand-600'
+                            }`}
+                          />
+                        )}
+                      </div>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+
+            {(() => {
+              const visibleReminders = selectedRemDate
+                ? data.upcomingReminders.filter((r) => r.remindAt.slice(0, 10) === selectedRemDate)
+                : data.upcomingReminders;
+
+              if (visibleReminders.length === 0) {
+                return (
+                  <div className="p-5 rounded-xl border border-dashed border-slate-200 dark:border-slate-800 text-center space-y-2">
+                    <CheckCircle2 className="w-6 h-6 text-emerald-600 mx-auto" />
+                    <p className="text-xs text-slate-600 dark:text-slate-300">
+                      {selectedRemDate
+                        ? `No reminders for ${selectedRemDate}.`
+                        : 'No upcoming reminders due in the next 7 days.'}
+                    </p>
                     <button
                       type="button"
-                      onClick={() => handleMarkReminderPaid(r)}
-                      className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-500 text-xs font-medium text-slate-800 dark:text-slate-100 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                      onClick={() => setCalendarOpen(true)}
+                      className="text-xs font-semibold text-brand-700 dark:text-brand-300 hover:underline"
                     >
-                      {r.refType === 'BILL' ? 'Mark paid' : 'Done'}
+                      Open Year / 3-Year Calendar →
                     </button>
                   </div>
-                ))}
-              </div>
-            )}
+                );
+              }
+
+              return (
+                <div className="space-y-2.5">
+                  {visibleReminders.map((r) => (
+                    <div
+                      key={r.id}
+                      className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60 border border-slate-200/70 dark:border-slate-800 flex items-start justify-between gap-3"
+                    >
+                      <div className="flex items-start gap-2.5 min-w-0">
+                        <CalendarClock className="w-4 h-4 text-brand-600 mt-0.5 shrink-0" />
+                        <div className="min-w-0">
+                          <div className="text-sm font-medium truncate">{r.title}</div>
+                          <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-1.5 mt-0.5">
+                            {r.amount !== null && (
+                              <span className="font-semibold text-slate-900 dark:text-slate-100">
+                                {formatCurrency(r.amount, user?.currency, user?.locale)}
+                              </span>
+                            )}
+                            <span>· {formatRelativeDate(r.remindAt)}</span>
+                            <span className="text-slate-500 dark:text-slate-400">
+                              ({formatShortDate(r.remindAt)})
+                            </span>
+                          </div>
+                        </div>
+                      </div>
+
+                      <button
+                        type="button"
+                        onClick={() => handleMarkReminderPaid(r)}
+                        className="px-2.5 py-1.5 rounded-lg bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 hover:border-brand-500 text-xs font-medium text-slate-800 dark:text-slate-100 shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                      >
+                        {r.refType === 'BILL' ? 'Mark paid' : 'Done'}
+                      </button>
+                    </div>
+                  ))}
+                </div>
+              );
+            })()}
           </div>
         </section>
       </div>
+
+      <ReminderCalendarModal
+        open={calendarOpen}
+        initialDate={selectedRemDate || todayISO()}
+        onClose={() => setCalendarOpen(false)}
+      />
     </div>
   );
 }

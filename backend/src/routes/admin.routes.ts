@@ -4,6 +4,7 @@ import { ALL_MODULE_KEYS } from '../config/modules';
 import { AuthenticatedRequest, requireAdmin, requireAuth } from '../middleware/auth';
 import { AppError, asyncHandler } from '../middleware/errorHandler';
 import { validateBody } from '../middleware/validate';
+import { strongPasswordSchema } from '../config/password';
 import * as adminService from '../services/admin.service';
 
 export const adminRouter = Router();
@@ -13,7 +14,7 @@ const moduleKeyEnum = z.enum(ALL_MODULE_KEYS);
 
 const createUserSchema = z.object({
   email: z.string().email(),
-  password: z.string().min(8).max(128),
+  password: strongPasswordSchema,
   name: z.string().min(1).max(120),
   role: z.enum(['USER', 'ADMIN']).optional(),
   timezone: z.string().optional(),
@@ -35,7 +36,7 @@ const updateUserSchema = z.object({
 });
 
 const resetPasswordSchema = z.object({
-  newPassword: z.string().min(8).max(128),
+  newPassword: strongPasswordSchema,
 });
 
 const blockSchema = z.object({

@@ -79,13 +79,6 @@ export async function registerUser(input: {
       },
     });
 
-    await tx.account.createMany({
-      data: [
-        { userId: created.id, name: 'Main Bank', type: 'BANK', openingBalance: 0 },
-        { userId: created.id, name: 'Cash Wallet', type: 'CASH', openingBalance: 0 },
-      ],
-    });
-
     await tx.category.createMany({
       data: DEFAULT_CATEGORIES.map((c) => ({
         userId: created.id,
@@ -117,15 +110,6 @@ export async function registerUser(input: {
 
   await prisma.auditLog.create({
     data: { userId: user.id, action: 'USER_REGISTERED' },
-  });
-
-  await prisma.notification.create({
-    data: {
-      userId: user.id,
-      type: 'SYSTEM',
-      title: 'Welcome to Kendra Command Center',
-      body: 'Your Personal Command Center is ready. Capture top priorities, track habits, and explore your 5-domain Life Score.',
-    },
   });
 
   const tokens = await issueTokens(user.id, user.email);

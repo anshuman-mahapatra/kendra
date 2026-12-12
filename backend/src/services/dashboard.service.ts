@@ -58,7 +58,7 @@ export async function getLifeScore(userId: string) {
   ]);
 
   const calcHealthScore = (logs: typeof healthLogs28) => {
-    if (logs.length === 0) return 60;
+    if (logs.length === 0) return 0;
     const sleepLogs = logs.filter((l) => l.sleepHours !== null);
     const avgSleep = sleepLogs.length
       ? sleepLogs.reduce((s, l) => s + Number(l.sleepHours), 0) / sleepLogs.length
@@ -78,7 +78,8 @@ export async function getLifeScore(userId: string) {
   const prevHealthScore = calcHealthScore(healthPrev);
 
   // 2. Money score (0-100)
-  let moneyScore = 70;
+  const hasMoneyData = monthExpenses.length > 0 || budgets.length > 0;
+  let moneyScore = hasMoneyData ? 70 : 0;
   const income = monthExpenses
     .filter((t) => t.type === 'INCOME')
     .reduce((s, t) => s + Number(t.amount), 0);
@@ -88,6 +89,8 @@ export async function getLifeScore(userId: string) {
   if (income > 0) {
     const savingsRatio = Math.max(0, (income - expense) / income);
     moneyScore = Math.min(100, Math.round(50 + savingsRatio * 50));
+  } else if (expense > 0 && budgets.length === 0) {
+    moneyScore = 60;
   }
   if (budgets.length > 0) {
     let overCount = 0;
@@ -101,15 +104,20 @@ export async function getLifeScore(userId: string) {
   }
 
   // 3. Focus score (0-100): task completion + habit rate + focus sessions bonus
+  const hasFocusData = tasks.length > 0 || habits.length > 0 || focusCount > 0;
   const doneTasks = tasks.filter((t) => t.status === 'DONE').length;
-  const taskRatio = tasks.length > 0 ? (doneTasks / tasks.length) * 100 : 65;
+  const taskRatio = tasks.length > 0 ? (doneTasks / tasks.length) * 100 : habits.length > 0 ? 60 : 0;
   const habitAvg =
     habits.length > 0
       ? habits.reduce((s, h) => s + computeHabitStats(h.logs, h.createdAt).completionRate, 0) /
         habits.length
-      : 65;
+      : tasks.length > 0
+        ? taskRatio
+        : 0;
   const focusBonus = Math.min(10, focusCount * 2);
-  const focusScore = Math.min(100, Math.round((taskRatio + habitAvg) / 2 + focusBonus));
+  const focusScore = hasFocusData
+    ? Math.min(100, Math.round((taskRatio + habitAvg) / 2 + focusBonus))
+    : 0;
 
   // Previous week focus estimate from prior week habit logs
   const prevHabitLogsCount = habits.reduce(
@@ -127,12 +135,17 @@ export async function getLifeScore(userId: string) {
   const relScore =
     relGoals.length > 0
       ? Math.round(relGoals.reduce((s, g) => s + g.progressPct, 0) / relGoals.length)
-      : Math.min(100, 60 + journalCount * 5);
+      : journalCount > 0
+        ? Math.min(100, 60 + journalCount * 5)
+        : 0;
 
   // 5. Growth score (0-100)
+  const hasGrowthData = goals.length > 0 || journalCount > 0;
   const goalAvg =
-    goals.length > 0 ? Math.round(goals.reduce((s, g) => s + g.progressPct, 0) / goals.length) : 60;
-  const growthScore = Math.min(100, Math.round(goalAvg * 0.8 + Math.min(20, journalCount * 4)));
+    goals.length > 0 ? Math.round(goals.reduce((s, g) => s + g.progressPct, 0) / goals.length) : 50;
+  const growthScore = hasGrowthData
+    ? Math.min(100, Math.round(goalAvg * 0.8 + Math.min(20, journalCount * 4)))
+    : 0;
 
   const rawWeights =
     (settings?.lifeScoreWeights as Record<string, number> | null) ?? DEFAULT_LIFE_SCORE_WEIGHTS;
@@ -144,8 +157,13 @@ export async function getLifeScore(userId: string) {
     growth: Number(rawWeights.growth ?? 15),
   };
 
-  const totalWeight =
-    weights.health + weights.money + weights.focus + weights.relationships + weights.growth || 100;
+  const domainActive = {
+    health: healthLogs28.length > 0,
+    money: hasMoneyData,
+    focus: hasFocusData,
+    relationships: relGoals.length > 0 || journalCount > 0,
+    growth: hasGrowthData,
+  };
 
   const computeWeighted = (d: {
     health: number;
@@ -153,15 +171,18 @@ export async function getLifeScore(userId: string) {
     focus: number;
     relationships: number;
     growth: number;
-  }) =>
-    Math.round(
-      (d.health * weights.health +
-        d.money * weights.money +
-        d.focus * weights.focus +
-        d.relationships * weights.relationships +
-        d.growth * weights.growth) /
-        totalWeight
-    );
+  }) => {
+    let activeWeight = 0;
+    let weightedSum = 0;
+    (Object.keys(domainActive) as Array<keyof typeof domainActive>).forEach((k) => {
+      if (domainActive[k]) {
+        activeWeight += weights[k];
+        weightedSum += d[k] * weights[k];
+      }
+    });
+    if (activeWeight === 0) return 0;
+    return Math.round(weightedSum / activeWeight);
+  };
 
   const domains = {
     health: healthScore,
@@ -234,15 +255,18 @@ export async function getLifeScore(userId: string) {
   // Data completeness indicator (how many of the 5 life domains have real logged data)
   const missingDomains: string[] = [];
   if (healthLogs28.length === 0) missingDomains.push('Health logs');
-  if (monthExpenses.length === 0) missingDomains.push('Finance transactions');
-  if (tasks.length === 0 && habits.length === 0) missingDomains.push('Tasks & Habits');
-  if (journalCount === 0) missingDomains.push('Journal / Relationships');
-  if (goals.length === 0) missingDomains.push('Goals');
+  if (!hasMoneyData) missingDomains.push('Finance transactions');
+  if (!hasFocusData) missingDomains.push('Tasks & Habits');
+  if (!domainActive.relationships) missingDomains.push('Journal / Relationships');
+  if (!hasGrowthData) missingDomains.push('Goals');
 
   const activeDomains = 5 - missingDomains.length;
   const uniqueDaysLogged = new Set(
     healthLogs28.map((l) => l.logDate.toISOString().slice(0, 10))
   ).size;
+
+  const finalTrend =
+    activeDomains === 0 ? [] : monthlyTrend;
 
   return {
     overall,
@@ -251,7 +275,7 @@ export async function getLifeScore(userId: string) {
     weights,
     domains,
     domainDeltas,
-    monthlyTrend,
+    monthlyTrend: finalTrend,
     lastUpdatedAt: now.toISOString(),
     dataCompleteness: {
       activeDomains,

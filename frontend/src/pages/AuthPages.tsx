@@ -1,6 +1,8 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { BrandLogo } from '../components/BrandLogo';
+import { ConfirmPasswordInput, PasswordInput } from '../components/PasswordInput';
+import { evaluatePassword } from '../lib/password';
 import { apiFetch } from '../lib/api';
 import { useAppStore, UserProfile } from '../store/useAppStore';
 
@@ -65,17 +67,12 @@ export function LoginPage() {
               placeholder="you@example.com"
             />
           </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Password</label>
-            <input
-              required
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-              placeholder="••••••••"
-            />
-          </div>
+          <PasswordInput
+            label="Password"
+            value={password}
+            onChange={setPassword}
+            placeholder="Enter password"
+          />
 
           {error && <p className="text-sm text-rose-600">{error}</p>}
 
@@ -116,6 +113,7 @@ export function RegisterPage() {
   const [name, setName] = useState('');
   const [email, setEmail] = useState('');
   const [password, setPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
   const [currency, setCurrency] = useState('INR');
   const [error, setError] = useState('');
   const [loading, setLoading] = useState(false);
@@ -125,11 +123,20 @@ export function RegisterPage() {
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const pwEval = evaluatePassword(password);
+    if (!pwEval.isValid) {
+      setError(pwEval.firstError || 'Password does not meet complexity rules.');
+      return;
+    }
+    if (password !== confirmPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
     setLoading(true);
     try {
       const res = await apiFetch<AuthResponse>('/auth/register', {
         method: 'POST',
-        body: JSON.stringify({ name, email, password, currency }),
+        body: JSON.stringify({ name, email, password, confirmPassword, currency }),
       });
       setAuth(res.user, res.accessToken, res.refreshToken);
       navigate('/');
@@ -168,17 +175,19 @@ export function RegisterPage() {
               placeholder="aarav@example.com"
             />
           </div>
-          <div>
-            <label className="block text-sm font-medium mb-1">Password (min 8 chars)</label>
-            <input
-              required
-              minLength={8}
-              type="password"
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
-            />
-          </div>
+          <PasswordInput
+            label="Password (8–16 chars, Aa1@)"
+            value={password}
+            onChange={setPassword}
+            showRules
+            placeholder="8–16 chars with upper, lower, number & sign"
+          />
+          <ConfirmPasswordInput
+            password={password}
+            confirmValue={confirmPassword}
+            onChange={setConfirmPassword}
+            label="Confirm Password"
+          />
           <div>
             <label className="block text-sm font-medium mb-1">Preferred Currency</label>
             <select
@@ -267,6 +276,7 @@ export function ForgotResetPasswordPage() {
   const [email, setEmail] = useState('');
   const [token, setToken] = useState(initialToken);
   const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
   const [msg, setMsg] = useState('');
   const [error, setError] = useState('');
 
@@ -288,6 +298,15 @@ export function ForgotResetPasswordPage() {
   const confirmReset = async (e: React.FormEvent) => {
     e.preventDefault();
     setError('');
+    const pwEval = evaluatePassword(newPassword);
+    if (!pwEval.isValid) {
+      setError(pwEval.firstError || 'Password does not meet complexity requirements.');
+      return;
+    }
+    if (newPassword !== confirmNewPassword) {
+      setError('Passwords do not match.');
+      return;
+    }
     try {
       await apiFetch('/auth/reset-password', {
         method: 'POST',
@@ -325,14 +344,17 @@ export function ForgotResetPasswordPage() {
             placeholder="Reset token"
             className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
           />
-          <input
-            required
-            minLength={8}
-            type="password"
+          <PasswordInput
+            label="New Password"
             value={newPassword}
-            onChange={(e) => setNewPassword(e.target.value)}
-            placeholder="New password (min 8 chars)"
-            className="w-full rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+            onChange={setNewPassword}
+            showRules
+            placeholder="8–16 chars with upper, lower, number & sign"
+          />
+          <ConfirmPasswordInput
+            password={newPassword}
+            confirmValue={confirmNewPassword}
+            onChange={setConfirmNewPassword}
           />
           <button className="w-full py-2 rounded-lg bg-brand-600 text-white text-sm font-medium">
             Reset Password
