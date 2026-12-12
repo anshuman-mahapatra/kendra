@@ -110,6 +110,26 @@ authRouter.post(
   })
 );
 
+authRouter.post(
+  '/change-password',
+  requireAuth,
+  authRateLimiter,
+  validateBody(
+    z.object({
+      currentPassword: z.string().min(1),
+      newPassword: z.string().min(8).max(128),
+    })
+  ),
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const result = await authService.changePassword(
+      req.user!.id,
+      req.body.currentPassword,
+      req.body.newPassword
+    );
+    res.json({ success: true, data: result });
+  })
+);
+
 if (env.NODE_ENV !== 'production') {
   authRouter.get(
     '/dev-outbox',

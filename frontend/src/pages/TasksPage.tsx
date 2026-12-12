@@ -1,6 +1,7 @@
 import React, { useState } from 'react';
+import { Link, useSearchParams } from 'react-router-dom';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
-import { Star, Trash2, List, Columns3, Calendar as CalendarIcon, Plus } from 'lucide-react';
+import { Star, Trash2, List, Columns3, Calendar as CalendarIcon, Plus, Play } from 'lucide-react';
 import { apiFetch } from '../lib/api';
 import { formatShortDate, todayISO } from '../lib/format';
 
@@ -13,11 +14,16 @@ interface TaskItem {
   status: 'TODO' | 'IN_PROGRESS' | 'DONE';
   recurrenceRule: string | null;
   isTopPriority: boolean;
+  workspace: string;
+  estimatedMinutes: number | null;
+  scheduledTime: string | null;
   goal?: { id: string; title: string } | null;
   subtasks: Array<{ id: string; title: string; status: string }>;
 }
 
 export function TasksPage() {
+  const [params] = useSearchParams();
+  const highlightId = params.get('highlight');
   const qc = useQueryClient();
   const [view, setView] = useState<'list' | 'board' | 'calendar'>('list');
   const [statusFilter, setStatusFilter] = useState('');
@@ -26,6 +32,9 @@ export function TasksPage() {
   const [priority, setPriority] = useState<'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT'>('MEDIUM');
   const [goalId, setGoalId] = useState('');
   const [recurrenceRule, setRecurrenceRule] = useState('NONE');
+  const [workspace, setWorkspace] = useState<'PERSONAL' | 'PROFESSIONAL'>('PERSONAL');
+  const [estimatedMinutes, setEstimatedMinutes] = useState('30');
+  const [scheduledTime, setScheduledTime] = useState('');
   const [errorMsg, setErrorMsg] = useState('');
 
   const { data: tasks = [] } = useQuery({
@@ -48,10 +57,14 @@ export function TasksPage() {
           priority,
           goalId: goalId || null,
           recurrenceRule,
+          workspace,
+          estimatedMinutes: estimatedMinutes ? Number(estimatedMinutes) : null,
+          scheduledTime: scheduledTime || null,
         }),
       }),
     onSuccess: () => {
       setTitle('');
+      setScheduledTime('');
       setErrorMsg('');
       qc.invalidateQueries({ queryKey: ['tasks'] });
       qc.invalidateQueries({ queryKey: ['goals'] });
@@ -163,7 +176,32 @@ export function TasksPage() {
             </option>
           ))}
         </select>
-        <div className="flex gap-2">
+        <div className="flex gap-2 md:col-span-6 flex-wrap">
+          <select
+            value={workspace}
+            onChange={(e) => setWorkspace(e.target.value as 'PERSONAL' | 'PROFESSIONAL')}
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-2.5 py-2 text-xs"
+          >
+            <option value="PERSONAL">Personal</option>
+            <option value="PROFESSIONAL">Work</option>
+          </select>
+          <input
+            type="time"
+            value={scheduledTime}
+            onChange={(e) => setScheduledTime(e.target.value)}
+            title="Scheduled time (Up Next)"
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-2 text-xs"
+          />
+          <input
+            type="number"
+            min="5"
+            max="480"
+            value={estimatedMinutes}
+            onChange={(e) => setEstimatedMinutes(e.target.value)}
+            placeholder="Est. mins"
+            title="Estimated duration (minutes)"
+            className="w-24 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-2 text-xs"
+          />
           <select
             value={recurrenceRule}
             onChange={(e) => setRecurrenceRule(e.target.value)}
@@ -175,8 +213,8 @@ export function TasksPage() {
             <option value="WEEKLY">Weekly</option>
             <option value="MONTHLY">Monthly</option>
           </select>
-          <button className="flex-1 inline-flex items-center justify-center gap-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-3 py-2">
-            <Plus className="w-4 h-4" /> Add
+          <button className="ml-auto inline-flex items-center justify-center gap-1 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium px-4 py-2">
+            <Plus className="w-4 h-4" /> Add Task
           </button>
         </div>
       </form>
@@ -189,7 +227,12 @@ export function TasksPage() {
             <div className="p-8 text-center text-sm text-slate-500">No tasks match your filters.</div>
           ) : (
             tasks.map((t) => (
-              <div key={t.id} className="p-4 flex flex-wrap items-center justify-between gap-3">
+              <div
+                key={t.id}
+                className={`p-4 flex flex-wrap items-center justify-between gap-3 ${
+                  highlightId === t.id ? 'bg-brand-50/70 dark:bg-brand-950/40 ring-1 ring-inset ring-brand-500' : ''
+                }`}
+              >
                 <div className="flex items-center gap-3 min-w-0">
                   <button
                     onClick={() =>
@@ -209,8 +252,11 @@ export function TasksPage() {
                     <div className={`text-sm font-medium ${t.status === 'DONE' ? 'line-through text-slate-400' : ''}`}>
                       {t.title}
                     </div>
-                    <div className="text-xs text-slate-500 flex flex-wrap gap-2 mt-0.5">
+                    <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap gap-2 mt-0.5">
                       <span>{t.priority}</span>
+                      <span>· {t.workspace === 'PROFESSIONAL' ? 'Work' : 'Personal'}</span>
+                      {t.scheduledTime && <span>· {t.scheduledTime}</span>}
+                      {t.estimatedMinutes && <span>· {t.estimatedMinutes}m</span>}
                       {t.dueAt && <span>· Due {formatShortDate(t.dueAt)}</span>}
                       {t.goal && <span>· Goal: {t.goal.title}</span>}
                       {t.recurrenceRule && t.recurrenceRule !== 'NONE' && (
@@ -221,6 +267,13 @@ export function TasksPage() {
                 </div>
 
                 <div className="flex items-center gap-2">
+                  <Link
+                    to={`/focus?taskId=${t.id}`}
+                    title="Focus on this task"
+                    className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:text-brand-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+                  >
+                    <Play className="w-3.5 h-3.5 fill-current" />
+                  </Link>
                   <select
                     value={t.status}
                     onChange={(e) =>

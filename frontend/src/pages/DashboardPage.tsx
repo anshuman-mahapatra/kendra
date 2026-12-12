@@ -5,7 +5,6 @@ import {
   Sparkles,
   Check,
   Flame,
-  Clock,
   AlertTriangle,
   ArrowRight,
   HelpCircle,
@@ -14,10 +13,15 @@ import {
   Minus,
   CheckCircle2,
   CalendarClock,
+  Clock,
+  Play,
+  Plus,
+  Briefcase,
+  User,
 } from 'lucide-react';
 import { apiFetch } from '../lib/api';
-import { formatCurrency, formatRelativeDate, formatShortDate } from '../lib/format';
-import { useAppStore } from '../store/useAppStore';
+import { formatCurrency, formatRelativeDate, formatShortDate, todayISO } from '../lib/format';
+import { useAppStore, WorkspaceScope } from '../store/useAppStore';
 
 interface TaskSummary {
   id: string;
@@ -25,13 +29,23 @@ interface TaskSummary {
   priority: string;
   status: string;
   dueAt: string | null;
+  scheduledTime: string | null;
+  estimatedMinutes: number | null;
+  workspace: string;
   goal?: { id: string; title: string } | null;
 }
 
 interface HabitSummary {
   id: string;
   title: string;
-  stats: { currentStreak: number; completionRate: number; todayStatus: 'DONE' | 'REST' | 'SKIPPED' | null };
+  stats: {
+    currentStreak: number;
+    bestStreak: number;
+    completionRate: number;
+    todayStatus: 'DONE' | 'REST' | 'SKIPPED' | null;
+    weeklyDoneCount: number;
+    last7Days: Array<{ date: string; dayLabel: string; status: 'DONE' | 'REST' | 'SKIPPED' | null }>;
+  };
 }
 
 interface ReminderSummary {
@@ -42,19 +56,59 @@ interface ReminderSummary {
   refType: string;
 }
 
+interface UpNextItem {
+  id: string;
+  kind: 'EVENT' | 'TASK';
+  time: string;
+  endTime: string | null;
+  title: string;
+  workspace: string;
+  category: string;
+  taskId: string | null;
+}
+
 interface DashboardData {
   date: string;
+  workspace: string;
   topPriorities: TaskSummary[];
   topPriorityProgress: { done: number; total: number };
   dueTasks: TaskSummary[];
   habitsDue: HabitSummary[];
   upcomingReminders: ReminderSummary[];
-  counts: { openTasks: number; dueHabits: number; expiringDocs: number; unreadNotifications: number };
+  sevenDayAgenda: Array<{ date: string; dayShort: string; dayNum: number; count: number }>;
+  upNext: UpNextItem[];
+  counts: {
+    openTasks: number;
+    dueHabits: number;
+    expiringDocs: number;
+    inboxUntriaged: number;
+    openIncidents: number;
+    todayFocusMinutes: number;
+    unreadNotifications: number;
+  };
   lifeScore: {
     overall: number;
+    previousOverall: number | null;
     deltaVsLastWeek: number | null;
     weights: { health: number; money: number; focus: number; relationships: number; growth: number };
     domains: { health: number; money: number; focus: number; relationships: number; growth: number };
+    domainDeltas: {
+      health: number | null;
+      money: number | null;
+      focus: number | null;
+      relationships: number | null;
+      growth: number | null;
+    };
+    monthlyTrend: Array<{ label: string; score: number }>;
+    lastUpdatedAt: string;
+    dataCompleteness: {
+      activeDomains: number;
+      totalDomains: number;
+      pct: number;
+      missingDomains: string[];
+      baselineDaysLogged: number;
+      daysNeededForDelta: number;
+    };
   };
   briefing: {
     greeting: string;
@@ -73,25 +127,37 @@ const DOMAIN_ROUTES: Record<string, string> = {
   growth: '/goals',
 };
 
+const PRIORITY_STYLE: Record<string, string> = {
+  URGENT: 'bg-rose-100 text-rose-800 dark:bg-rose-950 dark:text-rose-200',
+  HIGH: 'bg-amber-100 text-amber-800 dark:bg-amber-950 dark:text-amber-200',
+  MEDIUM: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
+  LOW: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
+};
+
 export function DashboardPage() {
-  const { user, showToast } = useAppStore();
+  const { user, activeWorkspace, setActiveWorkspace, showToast } = useAppStore();
   const qc = useQueryClient();
   const [scoreInfoOpen, setScoreInfoOpen] = useState(false);
+  const [addingEvent, setAddingEvent] = useState(false);
+  const [evTitle, setEvTitle] = useState('');
+  const [evTime, setEvTime] = useState('16:00');
+  const [evWorkspace, setEvWorkspace] = useState<'PERSONAL' | 'PROFESSIONAL'>('PERSONAL');
 
+  const queryKey = ['dashboard-today', activeWorkspace];
   const { data, isLoading } = useQuery({
-    queryKey: ['dashboard-today'],
-    queryFn: () => apiFetch<DashboardData>('/dashboard/today'),
+    queryKey,
+    queryFn: () => apiFetch<DashboardData>(`/dashboard/today?workspace=${activeWorkspace}`),
   });
 
   const toggleTask = useMutation({
     mutationFn: ({ id, status }: { id: string; status: 'DONE' | 'TODO' }) =>
       apiFetch(`/tasks/${id}`, { method: 'PATCH', body: JSON.stringify({ status }) }),
     onMutate: async ({ id, status }) => {
-      await qc.cancelQueries({ queryKey: ['dashboard-today'] });
-      const prev = qc.getQueryData<DashboardData>(['dashboard-today']);
+      await qc.cancelQueries({ queryKey });
+      const prev = qc.getQueryData<DashboardData>(queryKey);
       if (prev && status === 'DONE') {
         const wasTop = prev.topPriorities.some((t) => t.id === id);
-        qc.setQueryData<DashboardData>(['dashboard-today'], {
+        qc.setQueryData<DashboardData>(queryKey, {
           ...prev,
           topPriorities: prev.topPriorities.filter((t) => t.id !== id),
           dueTasks: prev.dueTasks.filter((t) => t.id !== id),
@@ -103,7 +169,7 @@ export function DashboardPage() {
       return { prev };
     },
     onError: (_err, _vars, ctx) => {
-      if (ctx?.prev) qc.setQueryData(['dashboard-today'], ctx.prev);
+      if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev);
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['dashboard-today'] });
@@ -129,10 +195,10 @@ export function DashboardPage() {
     mutationFn: ({ id, status }: { id: string; status: 'DONE' | 'REST' | 'SKIPPED' }) =>
       apiFetch(`/habits/${id}/check-in`, { method: 'POST', body: JSON.stringify({ status }) }),
     onMutate: async ({ id, status }) => {
-      await qc.cancelQueries({ queryKey: ['dashboard-today'] });
-      const prev = qc.getQueryData<DashboardData>(['dashboard-today']);
+      await qc.cancelQueries({ queryKey });
+      const prev = qc.getQueryData<DashboardData>(queryKey);
       if (prev) {
-        qc.setQueryData<DashboardData>(['dashboard-today'], {
+        qc.setQueryData<DashboardData>(queryKey, {
           ...prev,
           habitsDue: prev.habitsDue.map((h) =>
             h.id === id
@@ -154,7 +220,7 @@ export function DashboardPage() {
       return { prev };
     },
     onError: (_err, _vars, ctx) => {
-      if (ctx?.prev) qc.setQueryData(['dashboard-today'], ctx.prev);
+      if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev);
     },
     onSettled: () => {
       qc.invalidateQueries({ queryKey: ['dashboard-today'] });
@@ -186,10 +252,10 @@ export function DashboardPage() {
   const completeReminder = useMutation({
     mutationFn: (id: string) => apiFetch(`/reminders/${id}/complete`, { method: 'POST' }),
     onMutate: async (id) => {
-      await qc.cancelQueries({ queryKey: ['dashboard-today'] });
-      const prev = qc.getQueryData<DashboardData>(['dashboard-today']);
+      await qc.cancelQueries({ queryKey });
+      const prev = qc.getQueryData<DashboardData>(queryKey);
       if (prev) {
-        qc.setQueryData<DashboardData>(['dashboard-today'], {
+        qc.setQueryData<DashboardData>(queryKey, {
           ...prev,
           upcomingReminders: prev.upcomingReminders.filter((r) => r.id !== id),
         });
@@ -197,7 +263,7 @@ export function DashboardPage() {
       return { prev };
     },
     onError: (_err, _vars, ctx) => {
-      if (ctx?.prev) qc.setQueryData(['dashboard-today'], ctx.prev);
+      if (ctx?.prev) qc.setQueryData(queryKey, ctx.prev);
     },
     onSettled: () => qc.invalidateQueries({ queryKey: ['dashboard-today'] }),
   });
@@ -205,6 +271,24 @@ export function DashboardPage() {
   const reopenReminder = useMutation({
     mutationFn: (id: string) => apiFetch(`/reminders/${id}/reopen`, { method: 'POST' }),
     onSuccess: () => qc.invalidateQueries({ queryKey: ['dashboard-today'] }),
+  });
+
+  const addAgendaEvent = useMutation({
+    mutationFn: () =>
+      apiFetch('/agenda-events', {
+        method: 'POST',
+        body: JSON.stringify({
+          title: evTitle,
+          eventDate: todayISO(),
+          startTime: evTime,
+          workspace: evWorkspace,
+        }),
+      }),
+    onSuccess: () => {
+      setEvTitle('');
+      setAddingEvent(false);
+      qc.invalidateQueries({ queryKey: ['dashboard-today'] });
+    },
   });
 
   const handleMarkReminderPaid = (r: ReminderSummary) => {
@@ -222,9 +306,10 @@ export function DashboardPage() {
     return (
       <div className="space-y-5 animate-pulse" aria-label="Loading dashboard">
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
-          <div className="lg:col-span-2 h-52 rounded-2xl bg-slate-200 dark:bg-slate-800" />
-          <div className="h-52 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+          <div className="lg:col-span-2 h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
+          <div className="h-44 rounded-2xl bg-slate-200 dark:bg-slate-800" />
         </div>
+        <div className="h-40 rounded-2xl bg-slate-200 dark:bg-slate-800" />
         <div className="grid grid-cols-1 lg:grid-cols-3 gap-5">
           <div className="h-80 rounded-2xl bg-slate-200 dark:bg-slate-800" />
           <div className="h-80 rounded-2xl bg-slate-200 dark:bg-slate-800" />
@@ -241,124 +326,164 @@ export function DashboardPage() {
   const primaryRisk =
     data.briefing.risks[0] ||
     (lowestDomain && lowestDomain[1] < 55
-      ? `${lowestDomain[0].charAt(0).toUpperCase() + lowestDomain[0].slice(1)} score is ${lowestDomain[1]}/100`
+      ? `${lowestDomain[0].charAt(0).toUpperCase() + lowestDomain[0].slice(1)} at ${lowestDomain[1]}/100`
       : 'No urgent risks flagged today');
 
+  const topTask = data.topPriorities[0];
   const delta = data.lifeScore.deltaVsLastWeek;
+  const completeness = data.lifeScore.dataCompleteness;
 
   return (
     <div className="space-y-5">
-      {/* Top Row: Compact Daily Briefing + Life Score */}
+      {/* Top Row: Compact Briefing (~20% shorter) + Historical Life Score */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-        {/* Compact Briefing Card */}
+        {/* A. Compact Daily Briefing */}
         <section
           aria-label="Daily Briefing"
-          className="lg:col-span-2 rounded-2xl bg-gradient-to-br from-brand-600 to-indigo-700 text-white p-5 shadow-sm flex flex-col justify-between gap-4"
+          className="lg:col-span-2 rounded-2xl bg-gradient-to-br from-brand-600 to-indigo-700 text-white px-5 py-4 shadow-sm flex flex-col justify-between gap-3"
         >
-          <div className="flex flex-wrap items-center justify-between gap-2">
+          <div className="flex flex-wrap items-start justify-between gap-2">
             <div>
-              <div className="inline-flex items-center gap-1.5 text-xs font-medium bg-white/15 px-2.5 py-0.5 rounded-full mb-1.5">
-                <Sparkles className="w-3.5 h-3.5" />
-                <span>Daily Briefing · {formatShortDate(data.date)}</span>
+              <div className="flex flex-wrap items-center gap-2 text-xs text-indigo-100">
+                <span className="inline-flex items-center gap-1 font-medium">
+                  <Sparkles className="w-3.5 h-3.5" /> {formatShortDate(data.date)}
+                </span>
+                <span>·</span>
+                <span>
+                  Focus today: {Math.floor(data.counts.todayFocusMinutes / 60)}h{' '}
+                  {data.counts.todayFocusMinutes % 60}m
+                </span>
               </div>
-              <h1 className="text-xl md:text-2xl font-bold tracking-tight">
+              <h1 className="text-xl font-semibold tracking-tight mt-0.5">
                 {data.briefing.greeting}
               </h1>
+              <p className="text-xs text-indigo-100 mt-0.5">
+                Today&apos;s focus: {data.briefing.suggestedAction}
+              </p>
             </div>
 
-            {data.briefing.actionCta && (
-              <Link
-                to={data.briefing.actionCta.route}
-                className="inline-flex items-center gap-1.5 px-3.5 py-2 rounded-xl bg-white text-brand-700 hover:bg-indigo-50 text-xs font-semibold shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
-              >
-                <span>{data.briefing.actionCta.ctaLabel}</span>
-                <ArrowRight className="w-3.5 h-3.5" />
-              </Link>
-            )}
+            <div className="flex items-center gap-1.5 bg-white/15 p-1 rounded-xl">
+              {(['ALL', 'PERSONAL', 'PROFESSIONAL'] as WorkspaceScope[]).map((ws) => (
+                <button
+                  key={ws}
+                  type="button"
+                  onClick={() => setActiveWorkspace(ws)}
+                  className={`px-2.5 py-1 rounded-lg text-xs font-medium transition-colors ${
+                    activeWorkspace === ws
+                      ? 'bg-white text-brand-700'
+                      : 'text-indigo-100 hover:bg-white/10'
+                  }`}
+                >
+                  {ws === 'ALL' ? 'All' : ws === 'PERSONAL' ? 'Personal' : 'Work'}
+                </button>
+              ))}
+            </div>
           </div>
 
-          {/* 3-Item Briefing Strip (Top Priority, Key Risk, Next Action) */}
-          <div className="grid grid-cols-1 sm:grid-cols-3 gap-3">
-            <div className="rounded-xl bg-white/10 border border-white/15 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-indigo-100">
-                Top Priority
+          {/* 3 Compact Info Cards (Top Priority is clickable!) */}
+          <div className="grid grid-cols-1 sm:grid-cols-3 gap-2.5">
+            <Link
+              to={topTask ? `/tasks?highlight=${topTask.id}` : '/tasks'}
+              className="rounded-xl bg-white/12 hover:bg-white/20 border border-white/15 px-3 py-2.5 transition-colors block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <div className="text-xs font-medium text-indigo-100 flex items-center justify-between">
+                <span>Top Priority</span>
+                <ArrowRight className="w-3 h-3" />
               </div>
-              <div className="text-sm font-medium mt-1 line-clamp-2">
-                {data.topPriorities[0]?.title || 'No priority pinned yet'}
+              <div className="text-sm font-medium mt-0.5 line-clamp-1">
+                {topTask?.title || 'Pin a priority'}
               </div>
-            </div>
+            </Link>
 
-            <div className="rounded-xl bg-white/10 border border-white/15 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-amber-200 flex items-center gap-1">
+            <div className="rounded-xl bg-white/10 border border-white/15 px-3 py-2.5">
+              <div className="text-xs font-medium text-amber-200 flex items-center gap-1">
                 <AlertTriangle className="w-3.5 h-3.5" /> Watchlist
               </div>
-              <div className="text-sm font-medium mt-1 line-clamp-2">{primaryRisk}</div>
+              <div className="text-sm font-medium mt-0.5 line-clamp-1">{primaryRisk}</div>
             </div>
 
-            <div className="rounded-xl bg-white/10 border border-white/15 p-3">
-              <div className="text-xs font-semibold uppercase tracking-wide text-emerald-200">
-                Suggested Action
+            <Link
+              to={topTask ? `/focus?taskId=${topTask.id}` : data.briefing.actionCta?.route || '/focus'}
+              className="rounded-xl bg-white/12 hover:bg-white/20 border border-white/15 px-3 py-2.5 transition-colors block focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-white"
+            >
+              <div className="text-xs font-medium text-emerald-200 flex items-center justify-between">
+                <span>Focus Session</span>
+                <Play className="w-3 h-3 fill-current" />
               </div>
-              <div className="text-sm font-medium mt-1 line-clamp-2">
-                {data.briefing.suggestedAction}
+              <div className="text-sm font-medium mt-0.5 line-clamp-1">
+                {topTask ? 'Launch 25m Pomodoro' : data.briefing.actionCta?.ctaLabel || 'Open Focus'}
               </div>
-            </div>
+            </Link>
           </div>
 
-          <div className="pt-2.5 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-100">
+          <div className="pt-2 border-t border-white/15 flex flex-wrap items-center justify-between gap-2 text-xs text-indigo-100">
             <span>{data.briefing.insights[0]?.text}</span>
             <Link
               to="/insights"
-              className="inline-flex items-center gap-1 font-semibold text-white hover:underline shrink-0"
+              className="inline-flex items-center gap-1 font-medium text-white hover:underline shrink-0"
             >
               All insights <ArrowRight className="w-3.5 h-3.5" />
             </Link>
           </div>
         </section>
 
-        {/* Life Score Card */}
+        {/* B. Life Score Card with Historical Context & Informative Baseline */}
         <section
           aria-label="Life Score"
-          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between"
+          className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-3"
         >
-          <div className="flex items-start justify-between gap-3 mb-3">
+          <div className="flex items-start justify-between gap-3">
             <div>
               <div className="flex items-center gap-1.5">
                 <h2 className="font-semibold text-base">Life Score</h2>
                 <button
                   type="button"
                   onClick={() => setScoreInfoOpen((v) => !v)}
-                  aria-label="How Life Score is calculated"
+                  aria-label="Explain Life Score and baseline"
                   aria-expanded={scoreInfoOpen}
                   className="p-0.5 rounded text-slate-500 hover:text-brand-600 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
                 >
                   <HelpCircle className="w-4 h-4" />
                 </button>
               </div>
-              <div className="flex items-center gap-2 mt-0.5 text-xs text-slate-600 dark:text-slate-300">
-                <span>Weighted index</span>
+              <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 mt-0.5 text-xs text-slate-600 dark:text-slate-300">
                 {delta !== null ? (
-                  <span
-                    className={`inline-flex items-center gap-0.5 font-semibold ${
-                      delta > 0
-                        ? 'text-emerald-700 dark:text-emerald-400'
-                        : delta < 0
-                          ? 'text-rose-700 dark:text-rose-400'
-                          : 'text-slate-600 dark:text-slate-300'
-                    }`}
-                  >
-                    {delta > 0 ? (
-                      <TrendingUp className="w-3.5 h-3.5" />
-                    ) : delta < 0 ? (
-                      <TrendingDown className="w-3.5 h-3.5" />
-                    ) : (
-                      <Minus className="w-3.5 h-3.5" />
+                  <>
+                    <span
+                      className={`inline-flex items-center gap-0.5 font-semibold ${
+                        delta > 0
+                          ? 'text-emerald-700 dark:text-emerald-400'
+                          : delta < 0
+                            ? 'text-rose-700 dark:text-rose-400'
+                            : 'text-slate-600 dark:text-slate-300'
+                      }`}
+                    >
+                      {delta > 0 ? (
+                        <TrendingUp className="w-3.5 h-3.5" />
+                      ) : delta < 0 ? (
+                        <TrendingDown className="w-3.5 h-3.5" />
+                      ) : (
+                        <Minus className="w-3.5 h-3.5" />
+                      )}
+                      {delta > 0 ? `+${delta}` : delta} vs last wk
+                    </span>
+                    {data.lifeScore.previousOverall !== null && (
+                      <span>(Prev: {data.lifeScore.previousOverall})</span>
                     )}
-                    {delta > 0 ? `+${delta}` : delta} vs last wk
-                  </span>
+                  </>
                 ) : (
-                  <span className="text-slate-600 dark:text-slate-400">· Baseline</span>
+                  <button
+                    type="button"
+                    onClick={() => setScoreInfoOpen((v) => !v)}
+                    className="underline decoration-dotted text-brand-700 dark:text-brand-300 font-medium"
+                  >
+                    Baseline ({completeness.baselineDaysLogged}/{completeness.daysNeededForDelta}d)
+                  </button>
                 )}
+              </div>
+              <div className="text-xs text-slate-500 dark:text-slate-400 mt-0.5">
+                Updated {formatShortDate(data.lifeScore.lastUpdatedAt)} · {completeness.activeDomains}/
+                {completeness.totalDomains} domains ({completeness.pct}% data)
               </div>
             </div>
 
@@ -368,17 +493,46 @@ export function DashboardPage() {
           </div>
 
           {scoreInfoOpen && (
-            <div className="mb-3 p-2.5 rounded-lg bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200">
-              Computed as the weighted average of Health ({data.lifeScore.weights.health}%), Money (
-              {data.lifeScore.weights.money}%), Focus ({data.lifeScore.weights.focus}%),
-              Relationships ({data.lifeScore.weights.relationships}%), and Growth (
-              {data.lifeScore.weights.growth}%). Configurable in Settings.
+            <div className="p-3 rounded-xl bg-slate-50 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs text-slate-700 dark:text-slate-200 space-y-1.5">
+              <p>
+                <strong>What Baseline means:</strong> During your first 7 days of tracking (
+                {completeness.baselineDaysLogged}/7 days logged), Kendra establishes your starting
+                benchmark before calculating week-over-week deltas.
+              </p>
+              <p>
+                <strong>How to improve:</strong> Log daily sleep &amp; mood, complete Top 3
+                priorities, check in on habits, stay within category budgets, and update goal
+                milestones.
+              </p>
+              {completeness.missingDomains.length > 0 && (
+                <p className="text-amber-700 dark:text-amber-300">
+                  Missing data: {completeness.missingDomains.join(', ')}.
+                </p>
+              )}
             </div>
           )}
 
-          <div className="space-y-2.5">
+          {/* Monthly 4-week sparkline trend */}
+          <div className="flex items-end justify-between gap-2 pt-1 pb-1 border-b border-slate-100 dark:border-slate-800">
+            <span className="text-xs text-slate-600 dark:text-slate-300">4-wk trend</span>
+            <div className="flex items-end gap-2">
+              {data.lifeScore.monthlyTrend.map((pt) => (
+                <div key={pt.label} className="flex flex-col items-center gap-0.5">
+                  <div
+                    className="w-5 rounded-t bg-brand-500/80 dark:bg-brand-400/80"
+                    style={{ height: `${Math.max(8, Math.round(pt.score * 0.28))}px` }}
+                    title={`${pt.label}: ${pt.score}`}
+                  />
+                  <span className="text-[10px] text-slate-500 dark:text-slate-400">{pt.label}</span>
+                </div>
+              ))}
+            </div>
+          </div>
+
+          <div className="space-y-2">
             {domains.map(([key, val]) => {
               const weight = data.lifeScore.weights[key];
+              const domDelta = data.lifeScore.domainDeltas[key];
               const isLow = val < 50;
               const barColor = isLow
                 ? 'bg-amber-500'
@@ -387,14 +541,25 @@ export function DashboardPage() {
                   : 'bg-brand-600';
               return (
                 <div key={key}>
-                  <div className="flex items-center justify-between text-xs mb-1 gap-2">
+                  <div className="flex items-center justify-between text-xs mb-0.5 gap-2">
                     <span className="flex items-center gap-1.5 capitalize font-medium text-slate-700 dark:text-slate-200">
                       <span>{key}</span>
                       <span className="text-slate-500 dark:text-slate-400 font-normal">
                         ({weight}%)
                       </span>
+                      {domDelta !== null && domDelta !== 0 && (
+                        <span
+                          className={
+                            domDelta > 0
+                              ? 'text-emerald-700 dark:text-emerald-400 font-medium'
+                              : 'text-rose-700 dark:text-rose-400 font-medium'
+                          }
+                        >
+                          {domDelta > 0 ? `+${domDelta}` : domDelta}
+                        </span>
+                      )}
                       {isLow && (
-                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 font-semibold">
+                        <span className="inline-flex items-center gap-0.5 px-1.5 py-0.5 rounded bg-amber-100 text-amber-900 dark:bg-amber-950 dark:text-amber-200 font-medium">
                           <AlertTriangle className="w-3 h-3" /> Low
                         </span>
                       )}
@@ -413,7 +578,7 @@ export function DashboardPage() {
                       </span>
                     </span>
                   </div>
-                  <div className="h-2 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
+                  <div className="h-1.5 rounded-full bg-slate-100 dark:bg-slate-800 overflow-hidden">
                     <div
                       className={`h-full rounded-full transition-all ${barColor}`}
                       style={{ width: `${val}%` }}
@@ -426,14 +591,118 @@ export function DashboardPage() {
         </section>
       </div>
 
-      {/* Bottom Row: 3 Equal-Height Cards */}
+      {/* D. Up Next Agenda Timeline (Personal & Professional Workspace Boundaries) */}
+      <section
+        aria-label="Up Next Schedule"
+        className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-3"
+      >
+        <div className="flex flex-wrap items-center justify-between gap-3">
+          <div>
+            <h2 className="font-semibold text-base">Up Next Today</h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Combined chronological agenda across Personal &amp; Work boundaries
+            </p>
+          </div>
+          <button
+            type="button"
+            onClick={() => setAddingEvent((v) => !v)}
+            className="inline-flex items-center gap-1 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 text-xs font-medium hover:bg-slate-50 dark:hover:bg-slate-800"
+          >
+            <Plus className="w-3.5 h-3.5" /> Add to Schedule
+          </button>
+        </div>
+
+        {addingEvent && (
+          <form
+            onSubmit={(e) => {
+              e.preventDefault();
+              addAgendaEvent.mutate();
+            }}
+            className="grid grid-cols-1 sm:grid-cols-5 gap-2 p-3 rounded-xl bg-slate-50 dark:bg-slate-800/60"
+          >
+            <input
+              required
+              value={evTitle}
+              onChange={(e) => setEvTitle(e.target.value)}
+              placeholder="Event or time-blocked task..."
+              className="sm:col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm"
+            />
+            <input
+              required
+              type="time"
+              value={evTime}
+              onChange={(e) => setEvTime(e.target.value)}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm"
+            />
+            <select
+              value={evWorkspace}
+              onChange={(e) => setEvWorkspace(e.target.value as 'PERSONAL' | 'PROFESSIONAL')}
+              className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-1.5 text-sm"
+            >
+              <option value="PERSONAL">Personal</option>
+              <option value="PROFESSIONAL">Work / Professional</option>
+            </select>
+            <button className="rounded-lg bg-brand-600 text-white text-xs font-medium px-3 py-1.5">
+              Save Event
+            </button>
+          </form>
+        )}
+
+        {data.upNext.length === 0 ? (
+          <p className="text-xs text-slate-600 dark:text-slate-300 py-2">
+            Nothing scheduled for this workspace today. Add an agenda item or set a time on a task.
+          </p>
+        ) : (
+          <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-4 gap-2.5">
+            {data.upNext.map((item) => {
+              const isWork = item.workspace === 'PROFESSIONAL';
+              return (
+                <div
+                  key={item.id}
+                  className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50/70 dark:bg-slate-800/40 flex flex-col justify-between gap-2"
+                >
+                  <div className="flex items-center justify-between gap-2 text-xs">
+                    <span className="font-semibold text-brand-700 dark:text-brand-300 flex items-center gap-1">
+                      <Clock className="w-3.5 h-3.5" /> {item.time}
+                    </span>
+                    <span
+                      className={`inline-flex items-center gap-1 px-2 py-0.5 rounded-full text-[11px] font-medium ${
+                        isWork
+                          ? 'bg-sky-100 text-sky-800 dark:bg-sky-950 dark:text-sky-200'
+                          : 'bg-emerald-100 text-emerald-800 dark:bg-emerald-950 dark:text-emerald-200'
+                      }`}
+                    >
+                      {isWork ? <Briefcase className="w-3 h-3" /> : <User className="w-3 h-3" />}
+                      {isWork ? 'Work' : 'Personal'}
+                    </span>
+                  </div>
+                  <div className="text-sm font-medium line-clamp-2">{item.title}</div>
+                  <div className="flex items-center justify-between text-xs text-slate-500 dark:text-slate-400">
+                    <span>{item.category}</span>
+                    {item.taskId && (
+                      <Link
+                        to={`/focus?taskId=${item.taskId}`}
+                        className="text-brand-700 dark:text-brand-300 hover:underline font-medium"
+                      >
+                        Focus →
+                      </Link>
+                    )}
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        )}
+      </section>
+
+      {/* C. Bottom Row: 3 Equal-Height Cards with Rich Metadata */}
       <div className="grid grid-cols-1 lg:grid-cols-3 gap-5 items-stretch">
-        {/* Card 1: Top 3 Priorities & Open Tasks */}
+        {/* Card 1: Top Priorities & Open Tasks (with due time, priority, estimated duration) */}
         <section
           aria-label="Priorities and Tasks"
           className="h-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4"
         >
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex items-center justify-between gap-2">
               <div className="flex items-center gap-2">
                 <h2 className="font-semibold text-base">Top Priorities</h2>
@@ -470,23 +739,40 @@ export function DashboardPage() {
                     key={t.id}
                     className="flex items-center justify-between gap-2 p-3 rounded-xl bg-brand-50/60 dark:bg-brand-950/30 border border-brand-100 dark:border-brand-900"
                   >
-                    <div className="min-w-0">
+                    <div className="min-w-0 space-y-1">
                       <div className="text-sm font-medium truncate">{t.title}</div>
-                      {t.goal && (
-                        <div className="text-xs text-slate-600 dark:text-slate-300 mt-0.5 truncate">
-                          Goal: {t.goal.title}
-                        </div>
-                      )}
+                      <div className="flex flex-wrap items-center gap-1.5 text-xs text-slate-600 dark:text-slate-300">
+                        <span
+                          className={`px-1.5 py-0.5 rounded text-[11px] font-medium ${
+                            PRIORITY_STYLE[t.priority] || PRIORITY_STYLE.MEDIUM
+                          }`}
+                        >
+                          {t.priority}
+                        </span>
+                        {t.scheduledTime && <span>· {t.scheduledTime}</span>}
+                        {t.estimatedMinutes && <span>· {t.estimatedMinutes}m</span>}
+                        {!t.scheduledTime && t.dueAt && <span>· {formatShortDate(t.dueAt)}</span>}
+                      </div>
                     </div>
-                    <button
-                      type="button"
-                      onClick={() => handleCompleteTask(t)}
-                      aria-label={`Complete priority task "${t.title}"`}
-                      title="Mark complete"
-                      className="w-9 h-9 rounded-full border-2 border-brand-600 text-brand-600 hover:bg-brand-600 hover:text-white flex items-center justify-center shrink-0 transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
-                    >
-                      <Check className="w-4 h-4" />
-                    </button>
+                    <div className="flex items-center gap-1.5 shrink-0">
+                      <Link
+                        to={`/focus?taskId=${t.id}`}
+                        aria-label={`Start focus mode for "${t.title}"`}
+                        title="Start Focus Mode"
+                        className="w-8 h-8 rounded-full bg-white dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-slate-700 dark:text-slate-200 hover:text-brand-600 flex items-center justify-center"
+                      >
+                        <Play className="w-3.5 h-3.5 fill-current" />
+                      </Link>
+                      <button
+                        type="button"
+                        onClick={() => handleCompleteTask(t)}
+                        aria-label={`Complete priority task "${t.title}"`}
+                        title="Mark complete"
+                        className="w-9 h-9 rounded-full border-2 border-brand-600 text-brand-600 hover:bg-brand-600 hover:text-white flex items-center justify-center transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+                      >
+                        <Check className="w-4 h-4" />
+                      </button>
+                    </div>
                   </div>
                 ))}
               </div>
@@ -509,11 +795,12 @@ export function DashboardPage() {
                     >
                       <div className="min-w-0">
                         <div className="text-sm truncate">{t.title}</div>
-                        {t.dueAt && (
-                          <div className="text-xs text-slate-600 dark:text-slate-400">
-                            Due {formatShortDate(t.dueAt)}
-                          </div>
-                        )}
+                        <div className="text-xs text-slate-600 dark:text-slate-400 flex flex-wrap gap-1.5">
+                          <span>{t.priority}</span>
+                          {t.scheduledTime && <span>· {t.scheduledTime}</span>}
+                          {t.estimatedMinutes && <span>· {t.estimatedMinutes}m</span>}
+                          {t.dueAt && <span>· {formatShortDate(t.dueAt)}</span>}
+                        </div>
                       </div>
                       <button
                         type="button"
@@ -532,19 +819,19 @@ export function DashboardPage() {
           </div>
         </section>
 
-        {/* Card 2: Habits Check-In */}
+        {/* Card 2: Habits Check-In (with 7-day weekly calendar & streak history) */}
         <section
           aria-label="Habits Check-In"
           className="h-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4"
         >
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-base">Habits Check-In</h2>
               <Link
                 to="/habits"
                 className="text-xs font-medium text-brand-700 dark:text-brand-300 hover:underline"
               >
-                Heatmap
+                Full Heatmap
               </Link>
             </div>
 
@@ -565,45 +852,71 @@ export function DashboardPage() {
                 {data.habitsDue.map((h) => (
                   <div
                     key={h.id}
-                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
+                    className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 space-y-2.5"
                   >
-                    <div className="min-w-0">
-                      <div className="text-sm font-medium truncate">{h.title}</div>
-                      <div className="text-xs text-slate-600 dark:text-slate-300 flex items-center gap-2 mt-0.5">
-                        {h.stats.currentStreak > 0 ? (
-                          <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-semibold">
-                            <Flame className="w-3.5 h-3.5" /> {h.stats.currentStreak}d
-                          </span>
-                        ) : (
-                          <span>No streak yet</span>
-                        )}
-                        <span>· {h.stats.completionRate}% rate</span>
+                    <div className="flex items-center justify-between gap-2">
+                      <div className="min-w-0">
+                        <div className="text-sm font-medium truncate">{h.title}</div>
+                        <div className="text-xs text-slate-600 dark:text-slate-300 flex flex-wrap items-center gap-2 mt-0.5">
+                          {h.stats.currentStreak > 0 ? (
+                            <span className="inline-flex items-center gap-1 text-amber-700 dark:text-amber-400 font-semibold">
+                              <Flame className="w-3.5 h-3.5" /> {h.stats.currentStreak}d
+                            </span>
+                          ) : (
+                            <span>No streak yet</span>
+                          )}
+                          <span>· Best: {h.stats.bestStreak}d</span>
+                          <span>· {h.stats.weeklyDoneCount}/7 this wk</span>
+                        </div>
+                      </div>
+                      <div className="flex items-center gap-1.5 shrink-0">
+                        <button
+                          type="button"
+                          onClick={() => handleHabitCheckIn(h, 'DONE')}
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                            h.stats.todayStatus === 'DONE'
+                              ? 'bg-emerald-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-emerald-50 dark:hover:bg-emerald-950'
+                          }`}
+                        >
+                          {h.stats.todayStatus === 'DONE' ? 'Done' : 'Check in'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => handleHabitCheckIn(h, 'REST')}
+                          title="Log a rest day without breaking your streak"
+                          className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                            h.stats.todayStatus === 'REST'
+                              ? 'bg-sky-600 text-white'
+                              : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950'
+                          }`}
+                        >
+                          Rest
+                        </button>
                       </div>
                     </div>
-                    <div className="flex items-center gap-1.5 shrink-0">
-                      <button
-                        type="button"
-                        onClick={() => handleHabitCheckIn(h, 'DONE')}
-                        className={`px-3 py-1.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                          h.stats.todayStatus === 'DONE'
-                            ? 'bg-emerald-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-800 dark:text-slate-100 hover:bg-emerald-50 dark:hover:bg-emerald-950'
-                        }`}
-                      >
-                        {h.stats.todayStatus === 'DONE' ? 'Done' : 'Check in'}
-                      </button>
-                      <button
-                        type="button"
-                        onClick={() => handleHabitCheckIn(h, 'REST')}
-                        title="Log a rest day without breaking your streak"
-                        className={`px-2.5 py-1.5 rounded-lg text-xs font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
-                          h.stats.todayStatus === 'REST'
-                            ? 'bg-sky-600 text-white'
-                            : 'bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200 hover:bg-sky-50 dark:hover:bg-sky-950'
-                        }`}
-                      >
-                        Rest
-                      </button>
+
+                    {/* Small 7-day weekly calendar */}
+                    <div className="grid grid-cols-7 gap-1 pt-1">
+                      {h.stats.last7Days.map((d) => {
+                        const cls =
+                          d.status === 'DONE'
+                            ? 'bg-emerald-500 text-white'
+                            : d.status === 'REST'
+                              ? 'bg-sky-500 text-white'
+                              : d.status === 'SKIPPED'
+                                ? 'bg-rose-300 text-rose-950'
+                                : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
+                        return (
+                          <div
+                            key={d.date}
+                            title={`${d.date}: ${d.status || 'Pending'}`}
+                            className={`py-1 rounded text-center text-[11px] font-medium ${cls}`}
+                          >
+                            {d.dayLabel}
+                          </div>
+                        );
+                      })}
                     </div>
                   </div>
                 ))}
@@ -612,17 +925,39 @@ export function DashboardPage() {
           </div>
         </section>
 
-        {/* Card 3: Actionable Reminders */}
+        {/* Card 3: Upcoming Reminders with 7-Day Mini Agenda */}
         <section
           aria-label="Upcoming Reminders"
           className="h-full rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 flex flex-col justify-between gap-4"
         >
-          <div className="space-y-4">
+          <div className="space-y-3">
             <div className="flex items-center justify-between">
               <h2 className="font-semibold text-base">Upcoming Reminders</h2>
               <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
-                Next 7 days
+                7-day mini agenda
               </span>
+            </div>
+
+            {/* 7-day mini agenda strip */}
+            <div className="grid grid-cols-7 gap-1">
+              {data.sevenDayAgenda.map((day, idx) => (
+                <div
+                  key={day.date}
+                  className={`p-1.5 rounded-lg text-center border text-xs ${
+                    day.count > 0
+                      ? 'border-brand-300 bg-brand-50 dark:border-brand-700 dark:bg-brand-950/50'
+                      : idx === 0
+                        ? 'border-slate-300 dark:border-slate-700 bg-slate-50 dark:bg-slate-800'
+                        : 'border-slate-200/70 dark:border-slate-800'
+                  }`}
+                >
+                  <div className="text-[10px] text-slate-500 dark:text-slate-400">{day.dayShort}</div>
+                  <div className="font-semibold text-xs">{day.dayNum}</div>
+                  <div className="h-1.5 mt-0.5 flex justify-center">
+                    {day.count > 0 && <span className="w-1.5 h-1.5 rounded-full bg-brand-600" />}
+                  </div>
+                </div>
+              ))}
             </div>
 
             {data.upcomingReminders.length === 0 ? (

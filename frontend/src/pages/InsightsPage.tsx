@@ -109,9 +109,27 @@ export function InsightsPage() {
           <>
             <div className="space-y-3 max-h-80 overflow-y-auto">
               {messages.length === 0 && (
-                <p className="text-xs text-slate-500">
-                  Try asking: "How is my sleep affecting focus?", "How much have I spent recently?", or "What are my active goals?"
-                </p>
+                <div className="space-y-2">
+                  <p className="text-xs text-slate-600 dark:text-slate-300">
+                    Answers are grounded strictly in your authorized Kendra records:
+                  </p>
+                  <div className="flex flex-wrap gap-2">
+                    {[
+                      'What did I accomplish this week?',
+                      'Which servers have pending backup checks?',
+                      'Summarize my SIPs, EMIs, and spending',
+                    ].map((q) => (
+                      <button
+                        key={q}
+                        type="button"
+                        onClick={() => askAi.mutate(q)}
+                        className="px-3 py-1.5 rounded-full bg-slate-100 dark:bg-slate-800 hover:bg-brand-50 dark:hover:bg-brand-950 text-xs font-medium text-slate-700 dark:text-slate-200"
+                      >
+                        {q}
+                      </button>
+                    ))}
+                  </div>
+                </div>
               )}
               {messages.map((m, idx) => (
                 <div

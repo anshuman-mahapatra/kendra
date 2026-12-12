@@ -12,7 +12,7 @@ function getNextRecurrenceDate(base: Date, rule: string): Date {
 
 export async function listTasks(
   userId: string,
-  filters?: { status?: string; priority?: string; goalId?: string }
+  filters?: { status?: string; priority?: string; goalId?: string; workspace?: string }
 ) {
   return prisma.task.findMany({
     where: {
@@ -24,6 +24,9 @@ export async function listTasks(
         ? { priority: filters.priority as 'LOW' | 'MEDIUM' | 'HIGH' | 'URGENT' }
         : {}),
       ...(filters?.goalId ? { goalId: filters.goalId } : {}),
+      ...(filters?.workspace && filters.workspace !== 'ALL'
+        ? { workspace: filters.workspace }
+        : {}),
     },
     include: {
       goal: { select: { id: true, title: true } },
@@ -46,6 +49,9 @@ export async function createTask(
     tags?: string[];
     recurrenceRule?: string | null;
     isTopPriority?: boolean;
+    workspace?: 'PERSONAL' | 'PROFESSIONAL';
+    estimatedMinutes?: number | null;
+    scheduledTime?: string | null;
   }
 ) {
   if (data.goalId) {
@@ -75,6 +81,9 @@ export async function createTask(
       tags: data.tags ?? [],
       recurrenceRule: data.recurrenceRule || null,
       isTopPriority: Boolean(data.isTopPriority),
+      workspace: data.workspace || 'PERSONAL',
+      estimatedMinutes: data.estimatedMinutes ?? null,
+      scheduledTime: data.scheduledTime || null,
       completedAt: data.status === 'DONE' ? new Date() : null,
     },
     include: {
@@ -103,6 +112,9 @@ export async function updateTask(
     tags?: string[];
     recurrenceRule?: string | null;
     isTopPriority?: boolean;
+    workspace?: 'PERSONAL' | 'PROFESSIONAL';
+    estimatedMinutes?: number | null;
+    scheduledTime?: string | null;
   }
 ) {
   const existing = await prisma.task.findFirst({ where: { id: taskId, userId, deletedAt: null } });
@@ -131,6 +143,9 @@ export async function updateTask(
       ...(data.tags !== undefined ? { tags: data.tags } : {}),
       ...(data.recurrenceRule !== undefined ? { recurrenceRule: data.recurrenceRule } : {}),
       ...(data.isTopPriority !== undefined ? { isTopPriority: data.isTopPriority } : {}),
+      ...(data.workspace !== undefined ? { workspace: data.workspace } : {}),
+      ...(data.estimatedMinutes !== undefined ? { estimatedMinutes: data.estimatedMinutes } : {}),
+      ...(data.scheduledTime !== undefined ? { scheduledTime: data.scheduledTime } : {}),
       ...(data.status !== undefined
         ? { completedAt: data.status === 'DONE' ? new Date() : null }
         : {}),

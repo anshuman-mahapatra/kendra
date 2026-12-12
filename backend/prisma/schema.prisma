@@ -92,6 +92,13 @@ model User {
   notifications      Notification[]
   insights           Insight[]
   auditLogs          AuditLog[]
+  agendaEvents       AgendaEvent[]
+  focusSessions      FocusSession[]
+  inboxItems         InboxItem[]
+  instruments        FinancialInstrument[]
+  devOpsResources    DevOpsResource[]
+  devOpsIncidents    DevOpsIncident[]
+  devOpsCommands     DevOpsCommand[]
 
   @@map("users")
 }
@@ -190,17 +197,21 @@ model Task {
   priority       TaskPriority @default(MEDIUM)
   status         TaskStatus   @default(TODO)
   tags           Json?
-  recurrenceRule String?      @map("recurrence_rule") // NONE | DAILY | WEEKLY | MONTHLY
-  isTopPriority  Boolean      @default(false) @map("is_top_priority")
-  completedAt    DateTime?    @map("completed_at")
-  deletedAt      DateTime?    @map("deleted_at")
-  createdAt      DateTime     @default(now()) @map("created_at")
-  updatedAt      DateTime     @updatedAt @map("updated_at")
+  recurrenceRule   String?      @map("recurrence_rule") // NONE | DAILY | WEEKLY | MONTHLY
+  isTopPriority    Boolean      @default(false) @map("is_top_priority")
+  workspace        String       @default("PERSONAL") // PERSONAL | PROFESSIONAL
+  estimatedMinutes Int?         @map("estimated_minutes")
+  scheduledTime    String?      @map("scheduled_time") // HH:mm for Up Next agenda
+  completedAt      DateTime?    @map("completed_at")
+  deletedAt        DateTime?    @map("deleted_at")
+  createdAt        DateTime     @default(now()) @map("created_at")
+  updatedAt        DateTime     @updatedAt @map("updated_at")
 
-  user       User   @relation(fields: [userId], references: [id], onDelete: Cascade)
-  goal       Goal?  @relation(fields: [goalId], references: [id], onDelete: SetNull)
-  parentTask Task?  @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
-  subtasks   Task[] @relation("TaskSubtasks")
+  user          User           @relation(fields: [userId], references: [id], onDelete: Cascade)
+  goal          Goal?          @relation(fields: [goalId], references: [id], onDelete: SetNull)
+  parentTask    Task?          @relation("TaskSubtasks", fields: [parentTaskId], references: [id], onDelete: Cascade)
+  subtasks      Task[]         @relation("TaskSubtasks")
+  focusSessions FocusSession[]
 
   @@index([userId, status, dueAt])
   @@index([goalId])
@@ -448,4 +459,132 @@ model AuditLog {
 
   @@index([userId, createdAt])
   @@map("audit_logs")
+}
+
+model AgendaEvent {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  title     String
+  eventDate DateTime @map("event_date") @db.Date
+  startTime String   @map("start_time") // HH:mm
+  endTime   String?  @map("end_time")
+  workspace String   @default("PERSONAL") // PERSONAL | PROFESSIONAL
+  category  String   @default("Meeting")
+  notes     String?  @db.Text
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, eventDate])
+  @@map("agenda_events")
+}
+
+model FocusSession {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  taskId      String?  @map("task_id")
+  title       String
+  durationMin Int      @map("duration_min")
+  mode        String   @default("POMODORO") // POMODORO | DEEP_WORK | BREAK
+  workspace   String   @default("PERSONAL")
+  completedAt DateTime @default(now()) @map("completed_at")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User  @relation(fields: [userId], references: [id], onDelete: Cascade)
+  task Task? @relation(fields: [taskId], references: [id], onDelete: SetNull)
+
+  @@index([userId, completedAt])
+  @@map("focus_sessions")
+}
+
+model InboxItem {
+  id          String   @id @default(cuid())
+  userId      String   @map("user_id")
+  content     String   @db.Text
+  kind        String   @default("IDEA") // IDEA | TASK | LINK | EXPENSE | WORK_ISSUE | REMINDER
+  workspace   String   @default("PERSONAL") // PERSONAL | PROFESSIONAL
+  url         String?
+  amount      Decimal? @db.Decimal(14, 2)
+  status      String   @default("UNTRIAGED") // UNTRIAGED | CONVERTED | ARCHIVED
+  convertedTo String?  @map("converted_to")
+  createdAt   DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, status, createdAt])
+  @@map("inbox_items")
+}
+
+model FinancialInstrument {
+  id        String    @id @default(cuid())
+  userId    String    @map("user_id")
+  name      String
+  kind      String    // SIP | EMI | RECURRING_BILL | ASSET | LIABILITY
+  amount    Decimal   @db.Decimal(14, 2)
+  frequency String    @default("MONTHLY") // MONTHLY | QUARTERLY | YEARLY | ONE_TIME
+  dueDay    Int?      @map("due_day")
+  category  String?
+  nextDueAt DateTime? @map("next_due_at") @db.Date
+  active    Boolean   @default(true)
+  createdAt DateTime  @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+  @@map("financial_instruments")
+}
+
+model DevOpsResource {
+  id           String    @id @default(cuid())
+  userId       String    @map("user_id")
+  name         String
+  provider     String    @default("AWS") // AWS | VERCEL | LINUX | K8S | DB
+  resourceType String    @map("resource_type") // EC2 | RDS | S3 | EKS | SERVER | DOMAIN
+  environment  String    @default("PRODUCTION")
+  regionOrHost String?   @map("region_or_host")
+  backupStatus String    @default("OK") // OK | PENDING | FAILED
+  lastBackupAt DateTime? @map("last_backup_at")
+  sslExpiresAt DateTime? @map("ssl_expires_at") @db.Date
+  status       String    @default("HEALTHY") // HEALTHY | DEGRADED | MAINTENANCE
+  notes        String?   @db.Text
+  createdAt    DateTime  @default(now()) @map("created_at")
+
+  user      User             @relation(fields: [userId], references: [id], onDelete: Cascade)
+  incidents DevOpsIncident[]
+
+  @@index([userId, backupStatus])
+  @@map("devops_resources")
+}
+
+model DevOpsIncident {
+  id         String    @id @default(cuid())
+  userId     String    @map("user_id")
+  resourceId String?   @map("resource_id")
+  title      String
+  severity   String    @default("MEDIUM") // LOW | MEDIUM | HIGH | CRITICAL
+  status     String    @default("OPEN") // OPEN | INVESTIGATING | RESOLVED
+  summary    String?   @db.Text
+  resolvedAt DateTime? @map("resolved_at")
+  createdAt  DateTime  @default(now()) @map("created_at")
+
+  user     User            @relation(fields: [userId], references: [id], onDelete: Cascade)
+  resource DevOpsResource? @relation(fields: [resourceId], references: [id], onDelete: SetNull)
+
+  @@index([userId, status])
+  @@map("devops_incidents")
+}
+
+model DevOpsCommand {
+  id        String   @id @default(cuid())
+  userId    String   @map("user_id")
+  title     String
+  category  String   @default("Diagnostics")
+  command   String   @db.Text
+  notes     String?
+  createdAt DateTime @default(now()) @map("created_at")
+
+  user User @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+  @@map("devops_commands")
 }

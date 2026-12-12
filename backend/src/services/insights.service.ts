@@ -237,8 +237,22 @@ export async function chatWithAssistant(userId: string, prompt: string) {
     );
   }
 
-  const [tasks, goals, health, transactions, insights] = await Promise.all([
-    prisma.task.findMany({ where: { userId, deletedAt: null }, take: 20 }),
+  const weekStart = new Date();
+  weekStart.setUTCDate(weekStart.getUTCDate() - 7);
+
+  const [
+    tasks,
+    goals,
+    health,
+    transactions,
+    insights,
+    focusSessions,
+    instruments,
+    inboxCount,
+    devOpsResources,
+    devOpsIncidents,
+  ] = await Promise.all([
+    prisma.task.findMany({ where: { userId, deletedAt: null }, take: 30 }),
     prisma.goal.findMany({ where: { userId }, take: 10 }),
     prisma.healthLog.findMany({ where: { userId }, orderBy: { logDate: 'desc' }, take: 7 }),
     prisma.transaction.findMany({
@@ -248,10 +262,20 @@ export async function chatWithAssistant(userId: string, prompt: string) {
       take: 25,
     }),
     prisma.insight.findMany({ where: { userId }, take: 5 }),
+    prisma.focusSession.findMany({
+      where: { userId, completedAt: { gte: weekStart } },
+      select: { durationMin: true, title: true },
+    }),
+    prisma.financialInstrument.findMany({ where: { userId, active: true } }),
+    prisma.inboxItem.count({ where: { userId, status: 'UNTRIAGED' } }),
+    prisma.devOpsResource.findMany({ where: { userId } }),
+    prisma.devOpsIncident.findMany({ where: { userId, status: { not: 'RESOLVED' } } }),
   ]);
 
   const openTasks = tasks.filter((t) => t.status !== 'DONE').length;
-  const doneTasks = tasks.filter((t) => t.status === 'DONE').length;
+  const doneThisWeek = tasks.filter(
+    (t) => t.status === 'DONE' && t.completedAt && t.completedAt >= weekStart
+  );
   const totalSpent = transactions
     .filter((t) => t.type === 'EXPENSE')
     .reduce((s, t) => s + Number(t.amount), 0);
@@ -260,13 +284,35 @@ export async function chatWithAssistant(userId: string, prompt: string) {
     ? (avgSleep.reduce((s, h) => s + Number(h.sleepHours), 0) / avgSleep.length).toFixed(1)
     : 'N/A';
 
+  const focusMinutes = focusSessions.reduce((s, f) => s + f.durationMin, 0);
+  const pendingBackups = devOpsResources.filter((r) => r.backupStatus !== 'OK');
+  const expiringSsl = devOpsResources.filter(
+    (r) => r.sslExpiresAt && (r.sslExpiresAt.getTime() - Date.now()) / 86400000 <= 30
+  );
+  const sipsTotal = instruments
+    .filter((i) => i.kind === 'SIP')
+    .reduce((s, i) => s + Number(i.amount), 0);
+  const emisTotal = instruments
+    .filter((i) => i.kind === 'EMI')
+    .reduce((s, i) => s + Number(i.amount), 0);
+
   const contextSummary = {
     openTasks,
-    doneTasks,
+    completedThisWeek: doneThisWeek.map((t) => t.title),
+    focusHoursThisWeek: Number((focusMinutes / 60).toFixed(1)),
     activeGoals: goals.map((g) => `${g.title} (${g.progressPct}%)`),
     recentExpenseTotal: totalSpent.toFixed(2),
+    monthlySIPs: sipsTotal.toFixed(2),
+    monthlyEMIs: emisTotal.toFixed(2),
     currency: user.currency,
     avgSleep7d: meanSleep,
+    untriagedInbox: inboxCount,
+    devOpsSummary: {
+      totalResources: devOpsResources.length,
+      pendingBackupServers: pendingBackups.map((r) => `${r.name} (${r.environment}, ${r.backupStatus})`),
+      expiringSslResources: expiringSsl.map((r) => r.name),
+      openIncidents: devOpsIncidents.map((i) => `${i.title} [${i.severity}]`),
+    },
     topInsights: insights.map((i) => i.text),
   };
 
@@ -284,14 +330,14 @@ export async function chatWithAssistant(userId: string, prompt: string) {
             {
               role: 'system',
               content:
-                'You are Kendra Assistant. Answer concisely based ONLY on the user data provided. Do not give medical, legal, or financial investment advice.',
+                'You are Kendra Personal Assistant. Answer concisely based ONLY on the authorized records provided. Never fabricate data and do not give medical or investment advice.',
             },
             {
               role: 'user',
-              content: `User data summary: ${JSON.stringify(contextSummary)}\n\nQuestion: ${prompt}`,
+              content: `Authorized records summary: ${JSON.stringify(contextSummary)}\n\nQuestion: ${prompt}`,
             },
           ],
-          max_tokens: 300,
+          max_tokens: 320,
         }),
       });
       if (resp.ok) {
@@ -309,19 +355,29 @@ export async function chatWithAssistant(userId: string, prompt: string) {
   }
 
   const q = prompt.toLowerCase();
-  let reply = `Here is your live Kendra snapshot: You have ${openTasks} open task(s) (${doneTasks} completed), ${goals.length} goal(s), ${user.currency} ${totalSpent.toFixed(2)} in recent expenses, and a 7-day average sleep of ${meanSleep} hrs.`;
+  let reply = `Live Kendra summary: ${doneThisWeek.length} task(s) finished this week (${contextSummary.focusHoursThisWeek}h focus), ${openTasks} open task(s), ${user.currency} ${totalSpent.toFixed(2)} recent spend, ${inboxCount} inbox item(s) to triage, and ${pendingBackups.length} DevOps resource(s) needing backup attention.`;
 
-  if (q.includes('spend') || q.includes('money') || q.includes('budget') || q.includes('expense')) {
-    reply = `Your recent tracked expenses total ${user.currency} ${totalSpent.toFixed(2)} across ${transactions.filter((t) => t.type === 'EXPENSE').length} transactions. Check the Finance tab for category breakdowns and budget thresholds.`;
+  if (q.includes('server') || q.includes('backup') || q.includes('devops') || q.includes('ssl') || q.includes('incident') || q.includes('aws')) {
+    const backupList =
+      pendingBackups.length > 0
+        ? pendingBackups.map((r) => `${r.name} (${r.environment} · ${r.backupStatus})`).join(', ')
+        : 'none (all checks OK)';
+    const sslList = expiringSsl.length > 0 ? expiringSsl.map((r) => r.name).join(', ') : 'none within 30 days';
+    reply = `DevOps status (${devOpsResources.length} authorized resources): Pending backup checks: ${backupList}. SSL expiring ≤30d: ${sslList}. Open incidents: ${devOpsIncidents.length}.`;
+  } else if (q.includes('accomplish') || q.includes('week') || q.includes('finish') || q.includes('done')) {
+    const list = doneThisWeek.length > 0 ? doneThisWeek.map((t) => `"${t.title}"`).join(', ') : 'no tasks marked done yet';
+    reply = `This week you completed ${doneThisWeek.length} task(s) (${list}) and logged ${contextSummary.focusHoursThisWeek} hours across ${focusSessions.length} focus session(s).`;
+  } else if (q.includes('spend') || q.includes('money') || q.includes('sip') || q.includes('emi') || q.includes('budget')) {
+    reply = `Recent expenses total ${user.currency} ${totalSpent.toFixed(2)}. Monthly SIPs total ${user.currency} ${sipsTotal.toFixed(2)} and EMIs total ${user.currency} ${emisTotal.toFixed(2)}.`;
   } else if (q.includes('sleep') || q.includes('health') || q.includes('burnout') || q.includes('energy')) {
-    reply = `Over your last ${health.length} health logs, your average sleep is ${meanSleep} hours. ${insights[0]?.text ?? ''}`;
+    reply = `Over your last ${health.length} health logs, average sleep is ${meanSleep} hours. ${insights[0]?.text ?? ''}`;
   } else if (q.includes('goal') || q.includes('task') || q.includes('focus') || q.includes('priority')) {
-    reply = `You currently have ${openTasks} open tasks and ${goals.length} tracked goal(s): ${contextSummary.activeGoals.join(', ') || 'none yet'}. Focus on marking up to 3 Top Priorities today.`;
+    reply = `You have ${openTasks} open tasks, ${contextSummary.focusHoursThisWeek}h focus logged this week, and ${goals.length} active goal(s): ${contextSummary.activeGoals.join(', ') || 'none yet'}.`;
   }
 
   return {
     reply,
-    source: 'RULE_FALLBACK',
+    source: 'AUTHORIZED_RECORDS',
     sharedContext: contextSummary,
   };
 }

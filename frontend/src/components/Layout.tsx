@@ -1,4 +1,4 @@
-import React, { useState } from 'react';
+import React, { useEffect, useState } from 'react';
 import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
@@ -24,6 +24,10 @@ import {
   PanelLeftOpen,
   Search,
   Menu,
+  Timer,
+  Inbox,
+  Server,
+  Keyboard,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { apiFetch } from '../lib/api';
@@ -37,7 +41,7 @@ interface NavItem {
   label: string;
   icon: React.ComponentType<{ className?: string }>;
   end?: boolean;
-  badgeKey?: 'openTasks' | 'dueHabits' | 'expiringDocs';
+  badgeKey?: 'openTasks' | 'dueHabits' | 'expiringDocs' | 'inboxUntriaged' | 'openIncidents';
 }
 
 const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
@@ -45,6 +49,8 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     title: 'Plan',
     items: [
       { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/inbox', label: 'Life Inbox', icon: Inbox, badgeKey: 'inboxUntriaged' },
+      { to: '/focus', label: 'Focus Mode', icon: Timer },
       { to: '/goals', label: 'Goals', icon: Target },
       { to: '/tasks', label: 'Tasks', icon: CheckSquare, badgeKey: 'openTasks' },
     ],
@@ -62,12 +68,13 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     items: [
       { to: '/journal', label: 'Journal', icon: BookLock },
       { to: '/review', label: 'Weekly Review', icon: CalendarCheck },
-      { to: '/insights', label: 'Insights & AI', icon: Sparkles },
+      { to: '/insights', label: 'AI Assistant', icon: Sparkles },
     ],
   },
   {
-    title: 'Vault',
+    title: 'Professional & Vault',
     items: [
+      { to: '/devops', label: 'DevOps Center', icon: Server, badgeKey: 'openIncidents' },
       { to: '/documents', label: 'Documents', icon: FileLock2, badgeKey: 'expiringDocs' },
       { to: '/settings', label: 'Settings', icon: Settings },
     ],
@@ -76,21 +83,24 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
 
 const MOBILE_PRIMARY = [
   { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+  { to: '/focus', label: 'Focus', icon: Timer },
+  { to: '/inbox', label: 'Inbox', icon: Inbox },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare },
-  { to: '/habits', label: 'Habits', icon: Flame },
-  { to: '/finance', label: 'Finance', icon: Wallet },
 ];
 
 const PAGE_TITLES: Record<string, string> = {
   '/': 'Command Center',
+  '/inbox': 'Life Inbox',
+  '/focus': 'Focus Mode',
   '/goals': 'Goals & Milestones',
   '/tasks': 'Tasks & Calendar',
   '/habits': 'Habits & Streaks',
-  '/finance': 'Finance & Budgets',
+  '/finance': 'Financial Command Center',
   '/health': 'Health & Wellness',
   '/journal': 'Journal & Reflection',
-  '/review': 'Weekly Review',
-  '/insights': 'Insights & AI',
+  '/review': 'Weekly Intelligence Report',
+  '/insights': 'Personal AI Assistant & Insights',
+  '/devops': 'DevOps Control Center (Work)',
   '/documents': 'Document Vault',
   '/settings': 'Settings & Privacy',
 };
@@ -109,6 +119,8 @@ interface DashboardCounts {
     openTasks: number;
     dueHabits: number;
     expiringDocs: number;
+    inboxUntriaged: number;
+    openIncidents: number;
     unreadNotifications: number;
   };
 }
@@ -122,6 +134,8 @@ export function Layout() {
     toggleSidebar,
     setQuickAddOpen,
     setCommandPaletteOpen,
+    shortcutsOpen,
+    setShortcutsOpen,
     logout,
     refreshToken,
   } = useAppStore();
@@ -131,14 +145,31 @@ export function Layout() {
   const location = useLocation();
   const qc = useQueryClient();
 
+  useEffect(() => {
+    const onKey = (e: KeyboardEvent) => {
+      if (
+        e.key === '?' &&
+        !['INPUT', 'TEXTAREA', 'SELECT'].includes((e.target as HTMLElement)?.tagName || '')
+      ) {
+        e.preventDefault();
+        setShortcutsOpen(!shortcutsOpen);
+      } else if (e.key === 'Escape' && shortcutsOpen) {
+        setShortcutsOpen(false);
+      }
+    };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [shortcutsOpen, setShortcutsOpen]);
+
   const { data: notifications = [] } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => apiFetch<NotificationItem[]>('/notifications'),
     refetchInterval: 60000,
   });
 
-  // Read cached counts from aggregated dashboard endpoint (never triggers duplicate fetches)
-  const dashboardCached = qc.getQueryData<DashboardCounts>(['dashboard-today']);
+  const dashboardCached = qc.getQueryData<DashboardCounts>(['dashboard-today', 'ALL']) ||
+    qc.getQueryData<DashboardCounts>(['dashboard-today', 'PERSONAL']) ||
+    qc.getQueryData<DashboardCounts>(['dashboard-today', 'PROFESSIONAL']);
   const counts = dashboardCached?.counts;
 
   const markRead = useMutation({
@@ -209,10 +240,7 @@ export function Layout() {
           </button>
         </div>
 
-        <nav
-          className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4"
-          aria-label="Main navigation"
-        >
+        <nav className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4" aria-label="Main navigation">
           {NAV_GROUPS.map((group) => (
             <div key={group.title}>
               {!sidebarCollapsed && (
@@ -322,6 +350,16 @@ export function Layout() {
 
             <button
               type="button"
+              onClick={() => setShortcutsOpen(true)}
+              aria-label="Keyboard shortcuts"
+              title="Keyboard shortcuts (?)"
+              className="hidden lg:inline-flex p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              <Keyboard className="w-4 h-4" />
+            </button>
+
+            <button
+              type="button"
               onClick={toggleTheme}
               aria-label="Toggle color theme"
               title="Toggle color theme"
@@ -356,7 +394,10 @@ export function Layout() {
             Kendra provides general wellness & personal productivity insights only — not medical,
             legal, or financial advice.
           </span>
-          <NavLink to="/insights" className="text-brand-700 dark:text-brand-300 hover:underline font-medium">
+          <NavLink
+            to="/insights"
+            className="text-brand-700 dark:text-brand-300 hover:underline font-medium"
+          >
             Privacy & AI controls
           </NavLink>
         </footer>
@@ -528,6 +569,48 @@ export function Layout() {
                   </div>
                 ))
               )}
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* Keyboard Shortcuts Modal */}
+      {shortcutsOpen && (
+        <div
+          className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Keyboard shortcuts"
+          onClick={() => setShortcutsOpen(false)}
+        >
+          <div
+            className="w-full max-w-sm rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4 shadow-xl"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="flex items-center justify-between">
+              <h2 className="font-semibold text-base">Keyboard Shortcuts</h2>
+              <button
+                type="button"
+                onClick={() => setShortcutsOpen(false)}
+                aria-label="Close shortcuts"
+                className="p-1 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+              >
+                <X className="w-4 h-4" />
+              </button>
+            </div>
+            <div className="space-y-2.5 text-sm">
+              {[
+                ['Ctrl + K / Cmd + K', 'Open Command Palette'],
+                ['?', 'Show / hide this shortcut sheet'],
+                ['Esc', 'Close open dialog or drawer'],
+              ].map(([key, desc]) => (
+                <div key={key} className="flex items-center justify-between gap-2">
+                  <span className="text-slate-600 dark:text-slate-300">{desc}</span>
+                  <kbd className="px-2 py-0.5 rounded bg-slate-100 dark:bg-slate-800 border border-slate-200 dark:border-slate-700 text-xs font-mono">
+                    {key}
+                  </kbd>
+                </div>
+              ))}
             </div>
           </div>
         </div>

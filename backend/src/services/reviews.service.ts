@@ -13,7 +13,16 @@ export async function computeWeeklySummary(userId: string, weekStart: Date) {
   const weekEnd = new Date(weekStart);
   weekEnd.setUTCDate(weekEnd.getUTCDate() + 7);
 
-  const [tasksCompleted, totalTasksDue, habitLogs, transactions, healthLogs] = await Promise.all([
+  const [
+    tasksCompleted,
+    totalTasksDue,
+    habitLogs,
+    transactions,
+    healthLogs,
+    focusSessions,
+    journalCount,
+    learningTasksDone,
+  ] = await Promise.all([
     prisma.task.count({
       where: {
         userId,
@@ -48,6 +57,25 @@ export async function computeWeeklySummary(userId: string, weekStart: Date) {
         logDate: { gte: weekStart, lt: weekEnd },
       },
     }),
+    prisma.focusSession.findMany({
+      where: {
+        userId,
+        completedAt: { gte: weekStart, lt: weekEnd },
+      },
+      select: { durationMin: true, title: true },
+    }),
+    prisma.journalEntry.count({
+      where: { userId, entryDate: { gte: weekStart, lt: weekEnd } },
+    }),
+    prisma.task.count({
+      where: {
+        userId,
+        deletedAt: null,
+        status: 'DONE',
+        completedAt: { gte: weekStart, lt: weekEnd },
+        OR: [{ title: { contains: 'learn' } }, { title: { contains: 'read' } }, { title: { contains: 'study' } }],
+      },
+    }),
   ]);
 
   const doneHabits = habitLogs.filter((l) => l.status === 'DONE').length;
@@ -62,6 +90,10 @@ export async function computeWeeklySummary(userId: string, weekStart: Date) {
     else weeklySpending += Number(t.amount);
   }
 
+  const focusMinutes = focusSessions.reduce((s, f) => s + f.durationMin, 0);
+  const focusHours = Number((focusMinutes / 60).toFixed(1));
+  const learningSessions = journalCount + learningTasksDone;
+
   const sleepVals = healthLogs
     .map((h) => (h.sleepHours !== null ? Number(h.sleepHours) : null))
     .filter((v): v is number => v !== null);
@@ -71,12 +103,24 @@ export async function computeWeeklySummary(userId: string, weekStart: Date) {
   const avg = (arr: number[]) =>
     arr.length ? Number((arr.reduce((a, b) => a + b, 0) / arr.length).toFixed(2)) : null;
 
+  // Composite Weekly Productivity Score (0-100)
+  const taskPct = totalTasksDue > 0 ? Math.min(100, (tasksCompleted / totalTasksDue) * 100) : Math.min(100, tasksCompleted * 20);
+  const focusPct = Math.min(100, (focusHours / 10) * 100);
+  const productivityScore = Math.round(taskPct * 0.45 + habitCompletionRate * 0.35 + focusPct * 0.2);
+
+  const intelligenceSummary = `You completed ${tasksCompleted} task(s), logged ${focusHours}h of focused work across ${focusSessions.length} session(s), maintained ${habitCompletionRate}% habit consistency, and recorded ${learningSessions} learning/reflection touchpoint(s).`;
+
   return {
     weekStart: weekStart.toISOString().slice(0, 10),
     tasksCompleted,
     totalTasksDue,
     habitCheckIns: doneHabits,
     habitCompletionRate,
+    focusHours,
+    focusSessionsCount: focusSessions.length,
+    learningSessions,
+    productivityScore,
+    intelligenceSummary,
     weeklyIncome: Number(weeklyIncome.toFixed(2)),
     weeklySpending: Number(weeklySpending.toFixed(2)),
     avgSleepHours: avg(sleepVals),

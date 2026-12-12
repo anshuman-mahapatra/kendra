@@ -23,6 +23,9 @@ const ReviewPage = lazy(() => import('./pages/ReviewPage').then((m) => ({ defaul
 const DocumentsPage = lazy(() => import('./pages/DocumentsPage').then((m) => ({ default: m.DocumentsPage })));
 const InsightsPage = lazy(() => import('./pages/InsightsPage').then((m) => ({ default: m.InsightsPage })));
 const SettingsPage = lazy(() => import('./pages/SettingsPage').then((m) => ({ default: m.SettingsPage })));
+const FocusPage = lazy(() => import('./pages/FocusPage').then((m) => ({ default: m.FocusPage })));
+const InboxPage = lazy(() => import('./pages/InboxPage').then((m) => ({ default: m.InboxPage })));
+const DevOpsPage = lazy(() => import('./pages/DevOpsPage').then((m) => ({ default: m.DevOpsPage })));
 
 const queryClient = new QueryClient({
   defaultOptions: {
@@ -91,6 +94,9 @@ export function App() {
               <Route path="review" element={<ReviewPage />} />
               <Route path="documents" element={<DocumentsPage />} />
               <Route path="insights" element={<InsightsPage />} />
+              <Route path="focus" element={<FocusPage />} />
+              <Route path="inbox" element={<InboxPage />} />
+              <Route path="devops" element={<DevOpsPage />} />
               <Route path="settings" element={<SettingsPage />} />
             </Route>
           </Routes>

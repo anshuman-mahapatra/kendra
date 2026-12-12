@@ -83,6 +83,44 @@ export function FinancePage() {
       >(`/transactions?month=${month}`),
   });
 
+  const [instName, setInstName] = useState('');
+  const [instKind, setInstKind] = useState<'SIP' | 'EMI' | 'RECURRING_BILL' | 'ASSET' | 'LIABILITY'>('SIP');
+  const [instAmount, setInstAmount] = useState('');
+  const [instDueDay, setInstDueDay] = useState('5');
+
+  const { data: instrumentsData } = useQuery({
+    queryKey: ['finance-instruments'],
+    queryFn: () =>
+      apiFetch<{
+        items: Array<{ id: string; name: string; kind: string; amount: number; frequency: string; dueDay: number | null }>;
+        totals: { assets: number; liabilities: number; netWorth: number; monthlySip: number; monthlyEmi: number; monthlyBills: number };
+      }>('/finance/instruments'),
+  });
+
+  const addInstrument = useMutation({
+    mutationFn: () =>
+      apiFetch('/finance/instruments', {
+        method: 'POST',
+        body: JSON.stringify({
+          name: instName,
+          kind: instKind,
+          amount: Number(instAmount),
+          dueDay: instDueDay ? Number(instDueDay) : null,
+        }),
+      }),
+    onSuccess: () => {
+      setInstName('');
+      setInstAmount('');
+      qc.invalidateQueries({ queryKey: ['finance-instruments'] });
+      qc.invalidateQueries({ queryKey: ['dashboard-today'] });
+    },
+  });
+
+  const deleteInstrument = useMutation({
+    mutationFn: (id: string) => apiFetch(`/finance/instruments/${id}`, { method: 'DELETE' }),
+    onSuccess: () => qc.invalidateQueries({ queryKey: ['finance-instruments'] }),
+  });
+
   const filteredCats = categories.filter((c) => c.type === type);
   const expenseCats = categories.filter((c) => c.type === 'EXPENSE');
 
@@ -164,16 +202,17 @@ export function FinancePage() {
       )}
 
       {/* KPI Strip */}
-      <div className="grid grid-cols-2 lg:grid-cols-4 gap-4">
+      <div className="grid grid-cols-2 lg:grid-cols-5 gap-4">
         {[
-          { label: 'Net Balance', val: formatCurrency(summary?.netBalance ?? 0, user?.currency, user?.locale) },
+          { label: 'Net Worth', val: formatCurrency((instrumentsData?.totals.netWorth ?? 0) + (summary?.netBalance ?? 0), user?.currency, user?.locale) },
           { label: 'Monthly Income', val: formatCurrency(summary?.totalIncome ?? 0, user?.currency, user?.locale) },
           { label: 'Monthly Expense', val: formatCurrency(summary?.totalExpense ?? 0, user?.currency, user?.locale) },
+          { label: 'Monthly SIPs / EMIs', val: `${formatCurrency(instrumentsData?.totals.monthlySip ?? 0, user?.currency, user?.locale)} / ${formatCurrency(instrumentsData?.totals.monthlyEmi ?? 0, user?.currency, user?.locale)}` },
           { label: 'Savings Rate', val: `${summary?.savingsRate ?? 0}%` },
         ].map((kpi) => (
           <div key={kpi.label} className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-            <div className="text-xs text-slate-500">{kpi.label}</div>
-            <div className="text-xl font-bold mt-1">{kpi.val}</div>
+            <div className="text-xs text-slate-600 dark:text-slate-300">{kpi.label}</div>
+            <div className="text-lg font-semibold mt-1">{kpi.val}</div>
           </div>
         ))}
       </div>
@@ -368,6 +407,97 @@ export function FinancePage() {
               </div>
             ))}
           </div>
+        </div>
+      </div>
+
+      {/* SIPs, EMIs, Recurring Bills & Net Worth Assets/Liabilities */}
+      <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-5 space-y-4">
+        <div className="flex flex-wrap items-center justify-between gap-2">
+          <div>
+            <h2 className="font-semibold">SIPs, EMIs, Recurring Bills &amp; Net Worth</h2>
+            <p className="text-xs text-slate-600 dark:text-slate-300">
+              Recurring bills and EMIs automatically schedule reminders on your Command Center.
+            </p>
+          </div>
+          <div className="text-xs text-slate-600 dark:text-slate-300">
+            Assets: <strong>{formatCurrency(instrumentsData?.totals.assets ?? 0, user?.currency, user?.locale)}</strong> · Liabilities: <strong>{formatCurrency(instrumentsData?.totals.liabilities ?? 0, user?.currency, user?.locale)}</strong>
+          </div>
+        </div>
+
+        <form
+          onSubmit={(e) => {
+            e.preventDefault();
+            addInstrument.mutate();
+          }}
+          className="grid grid-cols-1 md:grid-cols-5 gap-2.5"
+        >
+          <select
+            value={instKind}
+            onChange={(e) => setInstKind(e.target.value as typeof instKind)}
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-900 px-3 py-2 text-sm"
+          >
+            <option value="SIP">SIP</option>
+            <option value="EMI">EMI</option>
+            <option value="RECURRING_BILL">Recurring Bill</option>
+            <option value="ASSET">Asset</option>
+            <option value="LIABILITY">Liability</option>
+          </select>
+          <input
+            required
+            value={instName}
+            onChange={(e) => setInstName(e.target.value)}
+            placeholder="Name (e.g., Nifty 50 SIP)"
+            className="md:col-span-2 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+          />
+          <input
+            required
+            type="number"
+            value={instAmount}
+            onChange={(e) => setInstAmount(e.target.value)}
+            placeholder="Amount"
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+          />
+          <div className="flex gap-2">
+            <input
+              type="number"
+              min="1"
+              max="31"
+              value={instDueDay}
+              onChange={(e) => setInstDueDay(e.target.value)}
+              placeholder="Due day"
+              className="w-20 rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-2.5 py-2 text-sm"
+              title="Day of month"
+            />
+            <button className="flex-1 rounded-lg bg-brand-600 text-white text-sm font-medium px-3 py-2">
+              Add
+            </button>
+          </div>
+        </form>
+
+        <div className="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-3">
+          {instrumentsData?.items.map((item) => (
+            <div
+              key={item.id}
+              className="p-3 rounded-xl border border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2"
+            >
+              <div className="min-w-0">
+                <div className="text-xs font-medium text-brand-700 dark:text-brand-300">
+                  {item.kind.replace('_', ' ')} {item.dueDay ? `· Day ${item.dueDay}` : ''}
+                </div>
+                <div className="text-sm font-medium truncate">{item.name}</div>
+                <div className="text-sm font-semibold">
+                  {formatCurrency(item.amount, user?.currency, user?.locale)}
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => deleteInstrument.mutate(item.id)}
+                className="p-1.5 text-slate-400 hover:text-rose-600"
+              >
+                <Trash2 className="w-4 h-4" />
+              </button>
+            </div>
+          ))}
         </div>
       </div>
     </div>

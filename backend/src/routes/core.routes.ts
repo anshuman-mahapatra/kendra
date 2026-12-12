@@ -30,7 +30,11 @@ coreRouter.use((req: AuthenticatedRequest, res, next) => {
 coreRouter.get(
   '/dashboard/today',
   asyncHandler(async (req: AuthenticatedRequest, res) => {
-    const data = await dashboardService.getDashboardToday(req.user!.id);
+    const ws =
+      typeof req.query.workspace === 'string' && req.query.workspace !== 'ALL'
+        ? req.query.workspace
+        : 'ALL';
+    const data = await dashboardService.getDashboardToday(req.user!.id, ws);
     res.json({ success: true, data });
   })
 );
@@ -121,6 +125,9 @@ const taskSchema = z.object({
   tags: z.array(z.string()).optional(),
   recurrenceRule: z.enum(['NONE', 'DAILY', 'WEEKLY', 'MONTHLY']).nullable().optional(),
   isTopPriority: z.boolean().optional(),
+  workspace: z.enum(['PERSONAL', 'PROFESSIONAL']).optional(),
+  estimatedMinutes: z.number().int().min(5).max(480).nullable().optional(),
+  scheduledTime: z.string().max(10).nullable().optional(),
 });
 
 coreRouter.get(
@@ -130,6 +137,7 @@ coreRouter.get(
       status: typeof req.query.status === 'string' ? req.query.status : undefined,
       priority: typeof req.query.priority === 'string' ? req.query.priority : undefined,
       goalId: typeof req.query.goalId === 'string' ? req.query.goalId : undefined,
+      workspace: typeof req.query.workspace === 'string' ? req.query.workspace : undefined,
     });
     res.json({ success: true, data });
   })

@@ -15,6 +15,10 @@ import {
   Settings,
   Plus,
   SunMoon,
+  Timer,
+  Inbox,
+  Server,
+  Keyboard,
   X,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
@@ -28,8 +32,14 @@ interface CommandItem {
 }
 
 export function CommandPalette() {
-  const { commandPaletteOpen, setCommandPaletteOpen, setQuickAddOpen, theme, setTheme } =
-    useAppStore();
+  const {
+    commandPaletteOpen,
+    setCommandPaletteOpen,
+    setQuickAddOpen,
+    setShortcutsOpen,
+    theme,
+    setTheme,
+  } = useAppStore();
   const [query, setQuery] = useState('');
   const [selectedIdx, setSelectedIdx] = useState(0);
   const navigate = useNavigate();
@@ -53,21 +63,25 @@ export function CommandPalette() {
       setCommandPaletteOpen(false);
     };
     return [
-      { id: 'quick-add', label: 'Quick Add (Task, Expense, Mood, Water, Note)', group: 'Actions', icon: Plus, action: () => { setCommandPaletteOpen(false); setQuickAddOpen(true); } },
+      { id: 'quick-add', label: 'Quick Add (Inbox, Task, Expense, Mood, Water, Note)', group: 'Actions', icon: Plus, action: () => { setCommandPaletteOpen(false); setQuickAddOpen(true); } },
       { id: 'toggle-theme', label: 'Toggle Light / Dark Theme', group: 'Actions', icon: SunMoon, action: () => { setTheme(theme === 'dark' ? 'light' : 'dark'); setCommandPaletteOpen(false); } },
+      { id: 'shortcuts', label: 'View Keyboard Shortcuts', group: 'Actions', icon: Keyboard, action: () => { setCommandPaletteOpen(false); setShortcutsOpen(true); } },
       { id: 'nav-dash', label: 'Go to Dashboard', group: 'Plan', icon: LayoutDashboard, action: go('/') },
+      { id: 'nav-inbox', label: 'Go to Life Inbox', group: 'Plan', icon: Inbox, action: go('/inbox') },
+      { id: 'nav-focus', label: 'Start Focus Mode (Pomodoro)', group: 'Plan', icon: Timer, action: go('/focus') },
       { id: 'nav-goals', label: 'Go to Goals & Milestones', group: 'Plan', icon: Target, action: go('/goals') },
       { id: 'nav-tasks', label: 'Go to Tasks & Calendar', group: 'Plan', icon: CheckSquare, action: go('/tasks') },
       { id: 'nav-habits', label: 'Go to Habits & Streaks', group: 'Track', icon: Flame, action: go('/habits') },
-      { id: 'nav-finance', label: 'Go to Finance & Budgets', group: 'Track', icon: Wallet, action: go('/finance') },
+      { id: 'nav-finance', label: 'Go to Financial Command Center', group: 'Track', icon: Wallet, action: go('/finance') },
       { id: 'nav-health', label: 'Go to Health & Wellness', group: 'Track', icon: HeartPulse, action: go('/health') },
       { id: 'nav-journal', label: 'Go to Journal & Reflection', group: 'Reflect', icon: BookLock, action: go('/journal') },
-      { id: 'nav-review', label: 'Go to Weekly Review', group: 'Reflect', icon: CalendarCheck, action: go('/review') },
-      { id: 'nav-insights', label: 'Go to Insights & AI', group: 'Reflect', icon: Sparkles, action: go('/insights') },
+      { id: 'nav-review', label: 'Go to Weekly Intelligence Report', group: 'Reflect', icon: CalendarCheck, action: go('/review') },
+      { id: 'nav-insights', label: 'Go to Personal AI Assistant & Insights', group: 'Reflect', icon: Sparkles, action: go('/insights') },
+      { id: 'nav-devops', label: 'Go to DevOps Control Center (Work)', group: 'Professional', icon: Server, action: go('/devops') },
       { id: 'nav-docs', label: 'Go to Document Vault', group: 'Vault', icon: FileLock2, action: go('/documents') },
-      { id: 'nav-settings', label: 'Go to Settings & Privacy', group: 'Vault', icon: Settings, action: go('/settings') },
+      { id: 'nav-settings', label: 'Go to Settings & Change Password', group: 'Vault', icon: Settings, action: go('/settings') },
     ];
-  }, [navigate, setCommandPaletteOpen, setQuickAddOpen, setTheme, theme]);
+  }, [navigate, setCommandPaletteOpen, setQuickAddOpen, setShortcutsOpen, setTheme, theme]);
 
   const filtered = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -113,7 +127,7 @@ export function CommandPalette() {
                 filtered[selectedIdx].action();
               }
             }}
-            placeholder="Jump to a section or run an action..."
+            placeholder="Jump to a module or run an action..."
             aria-label="Command search"
             className="flex-1 bg-transparent text-sm outline-none text-slate-900 dark:text-slate-100 placeholder:text-slate-500"
           />

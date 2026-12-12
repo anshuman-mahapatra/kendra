@@ -57,7 +57,35 @@ export function SettingsPage() {
   const [quietStart, setQuietStart] = useState('22:00');
   const [quietEnd, setQuietEnd] = useState('07:00');
   const [notifyEmail, setNotifyEmail] = useState(true);
+  const [newPassword, setNewPassword] = useState('');
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [confirmPassword, setConfirmPassword] = useState('');
+  const [pwMsg, setPwMsg] = useState('');
+  const [pwErr, setPwErr] = useState('');
   const [saved, setSaved] = useState(false);
+
+  const changePasswordMutation = useMutation({
+    mutationFn: () =>
+      apiFetch<{ changed: boolean; accessToken: string; refreshToken: string }>(
+        '/auth/change-password',
+        {
+          method: 'POST',
+          body: JSON.stringify({ currentPassword, newPassword }),
+        }
+      ),
+    onSuccess: (res) => {
+      useAppStore.getState().setTokens(res.accessToken, res.refreshToken);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmPassword('');
+      setPwErr('');
+      setPwMsg('Password updated cleanly! Other sessions were signed out.');
+    },
+    onError: (e: Error) => {
+      setPwMsg('');
+      setPwErr(e.message);
+    },
+  });
 
   useEffect(() => {
     if (me) {
@@ -214,6 +242,58 @@ export function SettingsPage() {
 
         <button className="px-5 py-2 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium">
           Save Settings
+        </button>
+      </form>
+
+      {/* Change Password */}
+      <form
+        onSubmit={(e) => {
+          e.preventDefault();
+          if (newPassword !== confirmPassword) {
+            setPwErr('New passwords do not match');
+            return;
+          }
+          changePasswordMutation.mutate();
+        }}
+        className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-6 space-y-4"
+      >
+        <h2 className="font-semibold">Change Password</h2>
+        <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
+          <input
+            required
+            type="password"
+            value={currentPassword}
+            onChange={(e) => setCurrentPassword(e.target.value)}
+            placeholder="Current password"
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+          />
+          <input
+            required
+            minLength={8}
+            type="password"
+            value={newPassword}
+            onChange={(e) => setNewPassword(e.target.value)}
+            placeholder="New password (min 8 chars)"
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+          />
+          <input
+            required
+            minLength={8}
+            type="password"
+            value={confirmPassword}
+            onChange={(e) => setConfirmPassword(e.target.value)}
+            placeholder="Confirm new password"
+            className="rounded-lg border border-slate-300 dark:border-slate-700 bg-transparent px-3 py-2 text-sm"
+          />
+        </div>
+        {pwMsg && <p className="text-xs text-emerald-600 font-medium">{pwMsg}</p>}
+        {pwErr && <p className="text-xs text-rose-600 font-medium">{pwErr}</p>}
+        <button
+          type="submit"
+          disabled={changePasswordMutation.isPending}
+          className="px-5 py-2 rounded-lg bg-slate-900 dark:bg-brand-600 text-white text-sm font-medium hover:opacity-90 disabled:opacity-50"
+        >
+          {changePasswordMutation.isPending ? 'Updating...' : 'Update Password'}
         </button>
       </form>
 

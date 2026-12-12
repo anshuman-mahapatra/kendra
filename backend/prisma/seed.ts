@@ -110,6 +110,9 @@ async function main() {
         priority: 'URGENT',
         status: 'TODO',
         isTopPriority: true,
+        workspace: 'PERSONAL',
+        estimatedMinutes: 25,
+        scheduledTime: '19:00',
         dueAt: today,
       },
       {
@@ -118,6 +121,9 @@ async function main() {
         priority: 'HIGH',
         status: 'IN_PROGRESS',
         isTopPriority: true,
+        workspace: 'PROFESSIONAL',
+        estimatedMinutes: 60,
+        scheduledTime: '15:00',
         dueAt: today,
       },
       {
@@ -126,7 +132,20 @@ async function main() {
         priority: 'MEDIUM',
         status: 'TODO',
         isTopPriority: true,
+        workspace: 'PERSONAL',
+        estimatedMinutes: 15,
         dueAt: new Date(Date.now() + 86400000),
+      },
+      {
+        userId: user.id,
+        title: 'Audit staging SSL renewal & backup alerts',
+        priority: 'HIGH',
+        status: 'TODO',
+        isTopPriority: false,
+        workspace: 'PROFESSIONAL',
+        estimatedMinutes: 30,
+        scheduledTime: '14:30',
+        dueAt: today,
       },
     ],
   });
@@ -270,6 +289,90 @@ async function main() {
       title: 'Welcome to Kendra Command Center',
       body: 'Your workspace is ready. Review your Life Score, check in on habits, and track priorities in one place.',
     },
+  });
+
+  // Up Next Agenda Events
+  const todayDate = new Date(today.toISOString().slice(0, 10) + 'T00:00:00Z');
+  await prisma.agendaEvent.createMany({
+    data: [
+      { userId: user.id, title: 'Review pending office tickets', eventDate: todayDate, startTime: '09:30', workspace: 'PROFESSIONAL', category: 'Work' },
+      { userId: user.id, title: 'Team standup & sprint sync', eventDate: todayDate, startTime: '11:00', workspace: 'PROFESSIONAL', category: 'Meeting' },
+      { userId: user.id, title: 'AWS infrastructure review', eventDate: todayDate, startTime: '14:00', workspace: 'PROFESSIONAL', category: 'DevOps' },
+      { userId: user.id, title: 'Personal learning session', eventDate: todayDate, startTime: '18:30', workspace: 'PERSONAL', category: 'Learning' },
+    ],
+  });
+
+  // Focus Sessions
+  await prisma.focusSession.createMany({
+    data: [
+      { userId: user.id, title: 'Deep work: API latency audit', durationMin: 50, mode: 'DEEP_WORK', workspace: 'PROFESSIONAL', completedAt: new Date(Date.now() - 2 * 3600000) },
+      { userId: user.id, title: 'Morning reading & reflection', durationMin: 25, mode: 'POMODORO', workspace: 'PERSONAL', completedAt: new Date(Date.now() - 86400000) },
+    ],
+  });
+
+  // Life Inbox
+  await prisma.inboxItem.createMany({
+    data: [
+      { userId: user.id, content: 'Read article on PostgreSQL connection pooling patterns', kind: 'LINK', workspace: 'PROFESSIONAL', url: 'https://vercel.com/docs/storage' },
+      { userId: user.id, content: 'Renew annual term insurance next month', kind: 'REMINDER', workspace: 'PERSONAL', amount: 14500 },
+      { userId: user.id, content: 'Idea: Weekend 10K pacing playlist', kind: 'IDEA', workspace: 'PERSONAL' },
+    ],
+  });
+
+  // Financial Instruments (SIPs, EMIs, Net Worth)
+  await prisma.financialInstrument.createMany({
+    data: [
+      { userId: user.id, name: 'Nifty 50 Index SIP', kind: 'SIP', amount: 15000, frequency: 'MONTHLY', dueDay: 5, category: 'Investments' },
+      { userId: user.id, name: 'Home Appliances EMI', kind: 'EMI', amount: 4200, frequency: 'MONTHLY', dueDay: 10, category: 'EMI' },
+      { userId: user.id, name: 'Mutual Fund & Emergency Corpus', kind: 'ASSET', amount: 340000, frequency: 'ONE_TIME', category: 'Assets' },
+      { userId: user.id, name: 'Remaining Loan Principal', kind: 'LIABILITY', amount: 48000, frequency: 'ONE_TIME', category: 'Liabilities' },
+    ],
+  });
+
+  // DevOps Control Center (read-only metadata)
+  const rds = await prisma.devOpsResource.create({
+    data: {
+      userId: user.id,
+      name: 'prod-analytics-rds',
+      provider: 'AWS',
+      resourceType: 'RDS',
+      environment: 'PRODUCTION',
+      regionOrHost: 'ap-south-1',
+      backupStatus: 'PENDING',
+      sslExpiresAt: new Date(Date.now() + 18 * 86400000),
+      status: 'HEALTHY',
+      notes: 'Scheduled snapshot verification pending',
+    },
+  });
+  await prisma.devOpsResource.create({
+    data: {
+      userId: user.id,
+      name: 'web-edge-gateway',
+      provider: 'AWS',
+      resourceType: 'EC2',
+      environment: 'PRODUCTION',
+      regionOrHost: 'ap-south-1',
+      backupStatus: 'OK',
+      lastBackupAt: new Date(Date.now() - 6 * 3600000),
+      sslExpiresAt: new Date(Date.now() + 72 * 86400000),
+      status: 'HEALTHY',
+    },
+  });
+  await prisma.devOpsIncident.create({
+    data: {
+      userId: user.id,
+      resourceId: rds.id,
+      title: 'Read replica lag spike > 250ms',
+      severity: 'MEDIUM',
+      status: 'INVESTIGATING',
+      summary: 'Observed during 09:00 batch sync; monitoring connection pool.',
+    },
+  });
+  await prisma.devOpsCommand.createMany({
+    data: [
+      { userId: user.id, title: 'Check RDS backup snapshots (read-only)', category: 'AWS', command: 'aws rds describe-db-snapshots --db-instance-identifier prod-analytics-rds' },
+      { userId: user.id, title: 'Verify TLS certificate expiry', category: 'SSL', command: 'openssl s_client -connect app.example.com:443 -servername app.example.com 2>/dev/null | openssl x509 -noout -dates' },
+    ],
   });
 
   console.log('Seeded demo user:', demoEmail, '/ LifeOS@2026');

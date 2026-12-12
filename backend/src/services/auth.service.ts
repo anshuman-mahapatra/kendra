@@ -281,6 +281,41 @@ export async function resetPassword(rawToken: string, newPassword: string) {
   return { reset: true };
 }
 
+export async function changePassword(
+  userId: string,
+  currentPassword: string,
+  newPassword: string
+) {
+  const user = await prisma.user.findUnique({ where: { id: userId } });
+  if (!user) throw new AppError(404, 'User not found');
+
+  const matches = await bcrypt.compare(currentPassword, user.passwordHash);
+  if (!matches) {
+    throw new AppError(400, 'Current password is incorrect');
+  }
+  if (currentPassword === newPassword) {
+    throw new AppError(400, 'New password must be different from your current password');
+  }
+
+  const passwordHash = await bcrypt.hash(newPassword, 12);
+  await prisma.$transaction([
+    prisma.user.update({
+      where: { id: userId },
+      data: { passwordHash },
+    }),
+    prisma.refreshToken.updateMany({
+      where: { userId, revokedAt: null },
+      data: { revokedAt: new Date() },
+    }),
+    prisma.auditLog.create({
+      data: { userId, action: 'PASSWORD_CHANGED' },
+    }),
+  ]);
+
+  const tokens = await issueTokens(user.id, user.email);
+  return { changed: true, ...tokens };
+}
+
 export async function exportUserData(userId: string) {
   const [
     user,

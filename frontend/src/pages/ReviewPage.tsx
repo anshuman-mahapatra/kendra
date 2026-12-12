@@ -10,6 +10,10 @@ interface ReviewSummary {
   totalTasksDue: number;
   habitCheckIns: number;
   habitCompletionRate: number;
+  focusHours?: number;
+  learningSessions?: number;
+  productivityScore?: number;
+  intelligenceSummary?: string;
   weeklyIncome: number;
   weeklySpending: number;
   avgSleepHours: number | null;
@@ -76,32 +80,44 @@ export function ReviewPage() {
   return (
     <div className="space-y-6">
       <div>
-        <h1 className="text-2xl font-bold">Weekly Review</h1>
-        <p className="text-sm text-slate-500">
-          Week starting {data?.weekStart} — auto-compiled performance metrics and guided reflection.
+        <h1 className="text-2xl font-semibold">Weekly Intelligence Report</h1>
+        <p className="text-sm text-slate-600 dark:text-slate-300">
+          Week starting {data?.weekStart} — automated productivity, focus, habits, spending, and learning summary.
         </p>
       </div>
 
+      {s?.intelligenceSummary && (
+        <div className="rounded-2xl bg-brand-50 dark:bg-brand-950/40 border border-brand-200 dark:border-brand-800 p-4 text-sm text-brand-900 dark:text-brand-100">
+          {s.intelligenceSummary}
+        </div>
+      )}
+
       {s && (
-        <div className="grid grid-cols-2 md:grid-cols-4 gap-4">
+        <div className="grid grid-cols-2 md:grid-cols-6 gap-4">
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-            <div className="text-xs text-slate-500">Tasks Completed</div>
+            <div className="text-xs text-slate-600 dark:text-slate-300">Productivity</div>
+            <div className="text-xl font-bold mt-1">{s.productivityScore ?? '—'}/100</div>
+          </div>
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+            <div className="text-xs text-slate-600 dark:text-slate-300">Tasks Done</div>
             <div className="text-xl font-bold mt-1">{s.tasksCompleted}</div>
           </div>
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-            <div className="text-xs text-slate-500">Habit Rate</div>
+            <div className="text-xs text-slate-600 dark:text-slate-300">Focus Hours</div>
+            <div className="text-xl font-bold mt-1">{s.focusHours ?? 0}h</div>
+          </div>
+          <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
+            <div className="text-xs text-slate-600 dark:text-slate-300">Habit Rate</div>
             <div className="text-xl font-bold mt-1">{s.habitCompletionRate}%</div>
           </div>
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-            <div className="text-xs text-slate-500">Weekly Spending</div>
-            <div className="text-xl font-bold mt-1">
-              {formatCurrency(s.weeklySpending, user?.currency, user?.locale)}
-            </div>
+            <div className="text-xs text-slate-600 dark:text-slate-300">Learning / Notes</div>
+            <div className="text-xl font-bold mt-1">{s.learningSessions ?? 0}</div>
           </div>
           <div className="rounded-2xl bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-800 p-4">
-            <div className="text-xs text-slate-500">Avg Sleep / Mood</div>
+            <div className="text-xs text-slate-600 dark:text-slate-300">Spending</div>
             <div className="text-xl font-bold mt-1">
-              {s.avgSleepHours ?? '—'}h · {s.avgMood ?? '—'}/5
+              {formatCurrency(s.weeklySpending, user?.currency, user?.locale)}
             </div>
           </div>
         </div>
