@@ -7,11 +7,24 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
+      workbox: {
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        runtimeCaching: [
+          {
+            urlPattern: ({ url }) => url.pathname.startsWith('/api/dashboard'),
+            handler: 'NetworkFirst',
+            options: {
+              cacheName: 'kendra-dashboard-cache',
+              expiration: { maxEntries: 10, maxAgeSeconds: 300 },
+            },
+          },
+        ],
+      },
       manifest: {
-        name: 'LifeOS – Your Personal Command Center',
-        short_name: 'LifeOS',
+        name: 'Kendra – Personal Command Center',
+        short_name: 'Kendra',
         description: 'Unify goals, tasks, habits, finances, health, journal, and insights.',
-        theme_color: '#0f172a',
+        theme_color: '#4f46e5',
         background_color: '#f8fafc',
         display: 'standalone',
         icons: [

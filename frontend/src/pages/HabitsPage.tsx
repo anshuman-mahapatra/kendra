@@ -142,23 +142,33 @@ export function HabitsPage() {
 
               <div className="grid grid-cols-3 gap-2 text-center">
                 <div className="p-2.5 rounded-xl bg-amber-50 dark:bg-amber-950/30">
-                  <div className="text-lg font-bold text-amber-600 flex items-center justify-center gap-1">
-                    <Flame className="w-4 h-4" /> {h.stats.currentStreak}
+                  <div className="text-lg font-bold text-amber-700 dark:text-amber-400 flex items-center justify-center gap-1">
+                    {h.stats.currentStreak > 0 ? (
+                      <>
+                        <Flame className="w-4 h-4" /> {h.stats.currentStreak}
+                      </>
+                    ) : (
+                      <span className="text-xs font-medium text-slate-600 dark:text-slate-300">
+                        No streak yet
+                      </span>
+                    )}
                   </div>
-                  <div className="text-[11px] text-slate-500">Current Streak</div>
+                  <div className="text-xs text-slate-600 dark:text-slate-300">Current Streak</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-slate-50 dark:bg-slate-800">
                   <div className="text-lg font-bold">{h.stats.bestStreak}</div>
-                  <div className="text-[11px] text-slate-500">Best Streak</div>
+                  <div className="text-xs text-slate-600 dark:text-slate-300">Best Streak</div>
                 </div>
                 <div className="p-2.5 rounded-xl bg-emerald-50 dark:bg-emerald-950/30">
-                  <div className="text-lg font-bold text-emerald-600">{h.stats.completionRate}%</div>
-                  <div className="text-[11px] text-slate-500">30-Day Rate</div>
+                  <div className="text-lg font-bold text-emerald-700 dark:text-emerald-400">
+                    {h.stats.completionRate}%
+                  </div>
+                  <div className="text-xs text-slate-600 dark:text-slate-300">Completion Rate</div>
                 </div>
               </div>
 
               <div>
-                <div className="text-[11px] text-slate-500 mb-1.5">28-Day Heatmap</div>
+                <div className="text-xs text-slate-600 dark:text-slate-300 mb-1.5">28-Day Heatmap</div>
                 <div className="grid grid-cols-14 gap-1" style={{ gridTemplateColumns: 'repeat(14, minmax(0, 1fr))' }}>
                   {last28Days.map((d) => {
                     const st = logMap.get(d);

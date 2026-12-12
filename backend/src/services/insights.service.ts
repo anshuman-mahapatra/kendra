@@ -2,6 +2,10 @@ import { prisma } from '../lib/prisma';
 import { env } from '../config/env';
 import { AppError } from '../middleware/errorHandler';
 
+function plural(n: number, singular: string, pluralWord = `${singular}s`): string {
+  return `${n} ${n === 1 ? singular : pluralWord}`;
+}
+
 export async function generateRuleBasedInsights(userId: string) {
   const since = new Date();
   since.setUTCDate(since.getUTCDate() - 14);
@@ -26,7 +30,7 @@ export async function generateRuleBasedInsights(userId: string) {
 
   const generated: Array<{ type: string; text: string }> = [];
 
-  // 1. Sleep vs task completion insight (BRD FR-AI-01 example)
+  // 1. Sleep vs task completion insight — require minimum sample threshold (10 logged days & 5+ completed tasks)
   const sleepMap = new Map(
     healthLogs
       .filter((h) => h.sleepHours !== null)
@@ -44,19 +48,26 @@ export async function generateRuleBasedInsights(userId: string) {
       }
     }
   }
-  if (highSleepDone > lowSleepDone && highSleepDone > 0) {
+  const totalSampledTasks = highSleepDone + lowSleepDone;
+  if (sleepMap.size >= 10 && totalSampledTasks >= 5 && highSleepDone > lowSleepDone) {
     generated.push({
       type: 'SLEEP_PRODUCTIVITY',
-      text: `Your task completion is higher on well-rested days (${highSleepDone} tasks finished on 7+ hour sleep days vs ${lowSleepDone} on shorter-sleep days).`,
+      text: `Across ${plural(sleepMap.size, 'logged day')}, you finished ${plural(highSleepDone, 'task')} on 7+ hour sleep days versus ${plural(lowSleepDone, 'task')} on shorter-sleep days.`,
     });
-  } else if (healthLogs.length >= 2) {
+  } else if (healthLogs.length >= 3) {
+    const validSleep = healthLogs.filter((h) => h.sleepHours !== null);
     const avgSleep =
-      healthLogs.reduce((s, h) => s + Number(h.sleepHours ?? 0), 0) /
-      Math.max(1, healthLogs.filter((h) => h.sleepHours !== null).length);
-    if (avgSleep > 0 && avgSleep < 6.8) {
+      validSleep.reduce((s, h) => s + Number(h.sleepHours ?? 0), 0) / Math.max(1, validSleep.length);
+    if (validSleep.length >= 3 && avgSleep < 6.8) {
       generated.push({
         type: 'RECOVERY_ALERT',
-        text: `Your recent sleep average is ${avgSleep.toFixed(1)} hrs. Aiming for 7+ hours tonight can protect focus and recovery.`,
+        text: `Your sleep averaged ${avgSleep.toFixed(1)} hrs over the last ${plural(validSleep.length, 'day')}. Aiming for 7+ hours tonight supports focus and recovery.`,
+      });
+    } else if (sleepMap.size < 10) {
+      const remaining = 10 - sleepMap.size;
+      generated.push({
+        type: 'INSIGHT_PROGRESS',
+        text: `Log ${plural(remaining, 'more day')} of sleep and tasks to unlock your personal sleep-vs-productivity pattern.`,
       });
     }
   }
@@ -83,11 +94,14 @@ export async function generateRuleBasedInsights(userId: string) {
       (s, h) => s + h.logs.filter((l) => l.status === 'DONE').length,
       0
     );
-    const possible = habits.length * 14;
-    const rate = Math.round((totalDone / Math.max(1, possible)) * 100);
+    const loggedDaysCount = new Set(
+      habits.flatMap((h) => h.logs.map((l) => l.logDate.toISOString().slice(0, 10)))
+    ).size;
+    const denom = Math.max(1, habits.length * Math.max(1, loggedDaysCount));
+    const rate = Math.min(100, Math.round((totalDone / denom) * 100));
     generated.push({
       type: 'HABIT_MOMENTUM',
-      text: `Across ${habits.length} active habit${habits.length > 1 ? 's' : ''}, your 14-day consistency is ${rate}%. Remember you can log a Rest day anytime without breaking your streak.`,
+      text: `Across ${plural(habits.length, 'active habit')}, your check-in consistency is ${rate}%. Use Rest days whenever needed without breaking your streak.`,
     });
   }
 
@@ -99,20 +113,18 @@ export async function generateRuleBasedInsights(userId: string) {
     if (daysLeft <= 30 && daysLeft >= 0) {
       generated.push({
         type: 'DOCUMENT_EXPIRY',
-        text: `Document "${doc.title}" expires in ${daysLeft} day${daysLeft === 1 ? '' : 's'} (${doc.expiryDate.toISOString().slice(0, 10)}).`,
+        text: `Document "${doc.title}" expires in ${plural(daysLeft, 'day')} (${doc.expiryDate.toISOString().slice(0, 10)}).`,
       });
     }
   }
 
-  // Fallback onboarding insight if data is sparse
   if (generated.length === 0) {
     generated.push({
       type: 'GETTING_STARTED',
-      text: 'Log 2–3 days of sleep, expenses, tasks, and habits to unlock personalized cross-domain insights.',
+      text: 'Track 10 days of sleep, tasks, habits, and spending to unlock cross-domain insights.',
     });
   }
 
-  // Refresh stored rule insights
   await prisma.insight.deleteMany({ where: { userId, source: 'RULE' } });
   await prisma.insight.createMany({
     data: generated.map((g) => ({
@@ -130,45 +142,85 @@ export async function generateRuleBasedInsights(userId: string) {
   });
 }
 
-export async function getDailyBriefing(userId: string) {
-  const [user, topTasks, dueTasksCount, habits, insights, latestHealth] = await Promise.all([
-    prisma.user.findUnique({ where: { id: userId }, include: { settings: true } }),
-    prisma.task.findMany({
-      where: { userId, deletedAt: null, status: { not: 'DONE' }, isTopPriority: true },
-      take: 3,
-      orderBy: { dueAt: 'asc' },
-    }),
-    prisma.task.count({
-      where: { userId, deletedAt: null, status: { not: 'DONE' } },
-    }),
-    prisma.habit.findMany({ where: { userId, active: true } }),
-    generateRuleBasedInsights(userId),
-    prisma.healthLog.findFirst({ where: { userId }, orderBy: { logDate: 'desc' } }),
-  ]);
+function getTimeGreeting(firstName: string, timezone = 'Asia/Kolkata'): string {
+  try {
+    const hourStr = new Intl.DateTimeFormat('en-US', {
+      hour: 'numeric',
+      hour12: false,
+      timeZone: timezone,
+    }).format(new Date());
+    const hour = Number(hourStr);
+    if (hour < 12) return `Good morning, ${firstName}`;
+    if (hour < 17) return `Good afternoon, ${firstName}`;
+    return `Good evening, ${firstName}`;
+  } catch {
+    return `Good day, ${firstName}`;
+  }
+}
 
+export async function getDailyBriefing(userId: string) {
+  const [user, topTasks, dueTasksCount, habits, insights, latestHealth, nextReminder] =
+    await Promise.all([
+      prisma.user.findUnique({ where: { id: userId }, include: { settings: true } }),
+      prisma.task.findMany({
+        where: { userId, deletedAt: null, status: { not: 'DONE' }, isTopPriority: true },
+        take: 3,
+        orderBy: { dueAt: 'asc' },
+      }),
+      prisma.task.count({
+        where: { userId, deletedAt: null, status: { not: 'DONE' } },
+      }),
+      prisma.habit.findMany({ where: { userId, active: true } }),
+      generateRuleBasedInsights(userId),
+      prisma.healthLog.findFirst({ where: { userId }, orderBy: { logDate: 'desc' } }),
+      prisma.reminder.findFirst({
+        where: { userId, completedAt: null, remindAt: { lte: new Date(Date.now() + 7 * 86400000) } },
+        orderBy: { remindAt: 'asc' },
+      }),
+    ]);
+
+  const firstName = (user?.name || 'there').trim().split(/\s+/)[0];
   const risks: string[] = [];
+
+  if (nextReminder) {
+    const days = Math.ceil((nextReminder.remindAt.getTime() - Date.now()) / 86400000);
+    const when = days <= 0 ? 'due today' : `due in ${plural(days, 'day')}`;
+    risks.push(`${nextReminder.title} (${when})`);
+  }
   if (latestHealth?.sleepHours && Number(latestHealth.sleepHours) < 6.5) {
-    risks.push(`Low recent sleep (${Number(latestHealth.sleepHours)}h) — pace deep work carefully.`);
+    risks.push(`Low sleep (${Number(latestHealth.sleepHours)}h) — pace deep work`);
   }
   if (dueTasksCount > 8) {
-    risks.push(`${dueTasksCount} open tasks in your backlog — focus on your Top 3 first.`);
+    risks.push(`${dueTasksCount} open tasks — focus on Top 3 first`);
   }
 
   const suggestedAction =
     topTasks.length > 0
-      ? `Start with your top priority: "${topTasks[0].title}".`
+      ? {
+          text: `Start with "${topTasks[0].title}"`,
+          ctaLabel: 'Open Tasks',
+          route: '/tasks',
+        }
       : habits.length > 0
-        ? `Check in on your first habit ("${habits[0].title}") to build momentum.`
-        : 'Pick 1–3 top priorities for today to anchor your Command Center.';
+        ? {
+            text: `Check in on "${habits[0].title}"`,
+            ctaLabel: 'Check In',
+            route: '/habits',
+          }
+        : {
+            text: 'Pin up to 3 top priorities for today',
+            ctaLabel: 'Pick Priorities',
+            route: '/tasks',
+          };
 
   return {
-    greeting: `Good day, ${user?.name || 'there'}`,
+    greeting: getTimeGreeting(firstName, user?.timezone),
     aiEnabled: Boolean(user?.settings?.aiEnabled),
     topPriorities: topTasks.map((t) => ({ id: t.id, title: t.title, priority: t.priority })),
     risks,
-    suggestedAction,
+    suggestedAction: suggestedAction.text,
+    actionCta: suggestedAction,
     insights,
-    wellnessNotice: 'General wellness & personal productivity insights only — not medical or financial advice.',
   };
 }
 
@@ -232,7 +284,7 @@ export async function chatWithAssistant(userId: string, prompt: string) {
             {
               role: 'system',
               content:
-                'You are LifeOS Assistant. Answer concisely based ONLY on the user data provided. Do not give medical, legal, or financial investment advice.',
+                'You are Kendra Assistant. Answer concisely based ONLY on the user data provided. Do not give medical, legal, or financial investment advice.',
             },
             {
               role: 'user',
@@ -252,13 +304,12 @@ export async function chatWithAssistant(userId: string, prompt: string) {
         }
       }
     } catch {
-      // Fall back gracefully to local rule-based summary
+      // Fall back gracefully
     }
   }
 
-  // Deterministic local assistant fallback when no external LLM key is configured
   const q = prompt.toLowerCase();
-  let reply = `Here is your live LifeOS snapshot: You have ${openTasks} open task(s) (${doneTasks} completed), ${goals.length} goal(s), ${user.currency} ${totalSpent.toFixed(2)} in recent expenses, and a 7-day average sleep of ${meanSleep} hrs.`;
+  let reply = `Here is your live Kendra snapshot: You have ${openTasks} open task(s) (${doneTasks} completed), ${goals.length} goal(s), ${user.currency} ${totalSpent.toFixed(2)} in recent expenses, and a 7-day average sleep of ${meanSleep} hrs.`;
 
   if (q.includes('spend') || q.includes('money') || q.includes('budget') || q.includes('expense')) {
     reply = `Your recent tracked expenses total ${user.currency} ${totalSpent.toFixed(2)} across ${transactions.filter((t) => t.type === 'EXPENSE').length} transactions. Check the Finance tab for category breakdowns and budget thresholds.`;

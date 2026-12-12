@@ -1,5 +1,5 @@
 import React, { useState } from 'react';
-import { NavLink, Outlet, useNavigate } from 'react-router-dom';
+import { NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
 import {
   LayoutDashboard,
@@ -20,26 +20,80 @@ import {
   LogOut,
   X,
   Check,
+  PanelLeftClose,
+  PanelLeftOpen,
+  Search,
+  Menu,
 } from 'lucide-react';
 import { useAppStore } from '../store/useAppStore';
 import { apiFetch } from '../lib/api';
 import { QuickAddModal } from './QuickAddModal';
+import { BrandLogo } from './BrandLogo';
+import { CommandPalette } from './CommandPalette';
+import { ToastBanner } from './ToastBanner';
 
-const NAV_ITEMS = [
-  { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
-  { to: '/goals', label: 'Goals', icon: Target },
+interface NavItem {
+  to: string;
+  label: string;
+  icon: React.ComponentType<{ className?: string }>;
+  end?: boolean;
+  badgeKey?: 'openTasks' | 'dueHabits' | 'expiringDocs';
+}
+
+const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
+  {
+    title: 'Plan',
+    items: [
+      { to: '/', label: 'Dashboard', icon: LayoutDashboard, end: true },
+      { to: '/goals', label: 'Goals', icon: Target },
+      { to: '/tasks', label: 'Tasks', icon: CheckSquare, badgeKey: 'openTasks' },
+    ],
+  },
+  {
+    title: 'Track',
+    items: [
+      { to: '/habits', label: 'Habits', icon: Flame, badgeKey: 'dueHabits' },
+      { to: '/finance', label: 'Finance', icon: Wallet },
+      { to: '/health', label: 'Health', icon: HeartPulse },
+    ],
+  },
+  {
+    title: 'Reflect',
+    items: [
+      { to: '/journal', label: 'Journal', icon: BookLock },
+      { to: '/review', label: 'Weekly Review', icon: CalendarCheck },
+      { to: '/insights', label: 'Insights & AI', icon: Sparkles },
+    ],
+  },
+  {
+    title: 'Vault',
+    items: [
+      { to: '/documents', label: 'Documents', icon: FileLock2, badgeKey: 'expiringDocs' },
+      { to: '/settings', label: 'Settings', icon: Settings },
+    ],
+  },
+];
+
+const MOBILE_PRIMARY = [
+  { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/tasks', label: 'Tasks', icon: CheckSquare },
   { to: '/habits', label: 'Habits', icon: Flame },
   { to: '/finance', label: 'Finance', icon: Wallet },
-  { to: '/health', label: 'Health', icon: HeartPulse },
-  { to: '/journal', label: 'Journal', icon: BookLock },
-  { to: '/review', label: 'Review', icon: CalendarCheck },
-  { to: '/documents', label: 'Documents', icon: FileLock2 },
-  { to: '/insights', label: 'Insights & AI', icon: Sparkles },
-  { to: '/settings', label: 'Settings', icon: Settings },
 ];
 
-const MOBILE_NAV = NAV_ITEMS.slice(0, 5);
+const PAGE_TITLES: Record<string, string> = {
+  '/': 'Command Center',
+  '/goals': 'Goals & Milestones',
+  '/tasks': 'Tasks & Calendar',
+  '/habits': 'Habits & Streaks',
+  '/finance': 'Finance & Budgets',
+  '/health': 'Health & Wellness',
+  '/journal': 'Journal & Reflection',
+  '/review': 'Weekly Review',
+  '/insights': 'Insights & AI',
+  '/documents': 'Document Vault',
+  '/settings': 'Settings & Privacy',
+};
 
 interface NotificationItem {
   id: string;
@@ -50,17 +104,42 @@ interface NotificationItem {
   createdAt: string;
 }
 
+interface DashboardCounts {
+  counts?: {
+    openTasks: number;
+    dueHabits: number;
+    expiringDocs: number;
+    unreadNotifications: number;
+  };
+}
+
 export function Layout() {
-  const { user, theme, setTheme, setQuickAddOpen, logout, refreshToken } = useAppStore();
+  const {
+    user,
+    theme,
+    setTheme,
+    sidebarCollapsed,
+    toggleSidebar,
+    setQuickAddOpen,
+    setCommandPaletteOpen,
+    logout,
+    refreshToken,
+  } = useAppStore();
   const [notifOpen, setNotifOpen] = useState(false);
+  const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
   const navigate = useNavigate();
+  const location = useLocation();
   const qc = useQueryClient();
 
   const { data: notifications = [] } = useQuery({
     queryKey: ['notifications'],
     queryFn: () => apiFetch<NotificationItem[]>('/notifications'),
-    refetchInterval: 30000,
+    refetchInterval: 60000,
   });
+
+  // Read cached counts from aggregated dashboard endpoint (never triggers duplicate fetches)
+  const dashboardCached = qc.getQueryData<DashboardCounts>(['dashboard-today']);
+  const counts = dashboardCached?.counts;
 
   const markRead = useMutation({
     mutationFn: (id: string) => apiFetch(`/notifications/${id}/read`, { method: 'PATCH' }),
@@ -73,6 +152,7 @@ export function Layout() {
   });
 
   const unreadCount = notifications.filter((n) => !n.readAt).length;
+  const pageTitle = PAGE_TITLES[location.pathname] || 'Kendra';
 
   const handleLogout = async () => {
     try {
@@ -97,50 +177,101 @@ export function Layout() {
   return (
     <div className="min-h-screen flex bg-slate-50 dark:bg-slate-950 text-slate-900 dark:text-slate-100">
       {/* Desktop Sidebar */}
-      <aside className="hidden md:flex md:w-64 md:flex-col md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900">
-        <div className="h-16 flex items-center gap-3 px-6 border-b border-slate-200 dark:border-slate-800">
-          <div className="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold">
-            L
-          </div>
-          <div>
-            <div className="font-bold text-base tracking-tight">LifeOS</div>
-            <div className="text-[11px] text-slate-500 dark:text-slate-400">Command Center</div>
-          </div>
-        </div>
-
-        <nav className="flex-1 overflow-y-auto px-3 py-4 space-y-1" aria-label="Main navigation">
-          {NAV_ITEMS.map((item) => {
-            const Icon = item.icon;
-            return (
-              <NavLink
-                key={item.to}
-                to={item.to}
-                end={item.end}
-                className={({ isActive }) =>
-                  `flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium transition-colors ${
-                    isActive
-                      ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-100'
-                      : 'text-slate-600 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
-                  }`
-                }
-              >
-                <Icon className="w-4 h-4 shrink-0" />
-                <span>{item.label}</span>
-              </NavLink>
-            );
-          })}
-        </nav>
-
-        <div className="p-4 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
-          <div className="min-w-0">
-            <div className="text-sm font-medium truncate">{user?.name}</div>
-            <div className="text-xs text-slate-500 truncate">{user?.email}</div>
+      <aside
+        className={`hidden md:flex md:flex-col md:fixed md:inset-y-0 border-r border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-900 transition-all duration-200 ${
+          sidebarCollapsed ? 'md:w-[72px]' : 'md:w-64'
+        }`}
+      >
+        <div className="h-16 flex items-center justify-between px-4 border-b border-slate-200 dark:border-slate-800">
+          <div className="flex items-center gap-3 min-w-0">
+            <BrandLogo size={34} />
+            {!sidebarCollapsed && (
+              <div className="min-w-0">
+                <div className="font-bold text-base tracking-tight leading-tight">Kendra</div>
+                <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                  Command Center
+                </div>
+              </div>
+            )}
           </div>
           <button
+            type="button"
+            onClick={toggleSidebar}
+            aria-label={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            title={sidebarCollapsed ? 'Expand sidebar' : 'Collapse sidebar'}
+            className="p-1.5 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+          >
+            {sidebarCollapsed ? (
+              <PanelLeftOpen className="w-4 h-4" />
+            ) : (
+              <PanelLeftClose className="w-4 h-4" />
+            )}
+          </button>
+        </div>
+
+        <nav
+          className="flex-1 overflow-y-auto px-2.5 py-3 space-y-4"
+          aria-label="Main navigation"
+        >
+          {NAV_GROUPS.map((group) => (
+            <div key={group.title}>
+              {!sidebarCollapsed && (
+                <div className="px-3 pb-1 text-xs font-semibold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                  {group.title}
+                </div>
+              )}
+              <div className="space-y-0.5">
+                {group.items.map((item) => {
+                  const Icon = item.icon;
+                  const badge = item.badgeKey && counts ? counts[item.badgeKey] : 0;
+                  return (
+                    <NavLink
+                      key={item.to}
+                      to={item.to}
+                      end={item.end}
+                      title={sidebarCollapsed ? item.label : undefined}
+                      className={({ isActive }) =>
+                        `flex items-center ${
+                          sidebarCollapsed ? 'justify-center px-2' : 'justify-between px-3'
+                        } py-2 rounded-lg text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 ${
+                          isActive
+                            ? 'bg-brand-50 text-brand-700 dark:bg-brand-500/15 dark:text-brand-100'
+                            : 'text-slate-700 hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-slate-800/70'
+                        }`
+                      }
+                    >
+                      <span className="flex items-center gap-3 min-w-0">
+                        <Icon className="w-4 h-4 shrink-0" />
+                        {!sidebarCollapsed && <span className="truncate">{item.label}</span>}
+                      </span>
+                      {!sidebarCollapsed && badge > 0 && (
+                        <span className="ml-2 px-1.5 py-0.5 rounded-full text-xs font-semibold bg-slate-100 dark:bg-slate-800 text-slate-700 dark:text-slate-200">
+                          {badge}
+                        </span>
+                      )}
+                    </NavLink>
+                  );
+                })}
+              </div>
+            </div>
+          ))}
+        </nav>
+
+        <div className="p-3 border-t border-slate-200 dark:border-slate-800 flex items-center justify-between gap-2">
+          {!sidebarCollapsed && (
+            <div className="min-w-0">
+              <div className="text-sm font-medium truncate">{user?.name}</div>
+              <div className="text-xs text-slate-600 dark:text-slate-400 truncate">
+                {user?.email}
+              </div>
+            </div>
+          )}
+          <button
+            type="button"
             onClick={handleLogout}
             title="Log out"
             aria-label="Log out"
-            className="p-2 rounded-lg text-slate-500 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800"
+            className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:text-rose-600 hover:bg-slate-100 dark:hover:bg-slate-800 mx-auto md:mx-0 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
           >
             <LogOut className="w-4 h-4" />
           </button>
@@ -148,68 +279,95 @@ export function Layout() {
       </aside>
 
       {/* Main Content */}
-      <div className="flex-1 md:pl-64 flex flex-col min-w-0 pb-20 md:pb-0">
-        <header className="sticky top-0 z-20 h-16 bg-white/85 dark:bg-slate-900/85 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 flex items-center justify-between gap-4">
-          <div className="flex items-center gap-3 md:hidden">
-            <div className="w-8 h-8 rounded-lg bg-brand-600 text-white flex items-center justify-center font-bold">
-              L
+      <div
+        className={`flex-1 flex flex-col min-w-0 pb-20 md:pb-0 transition-all duration-200 ${
+          sidebarCollapsed ? 'md:pl-[72px]' : 'md:pl-64'
+        }`}
+      >
+        <header className="sticky top-0 z-20 h-16 bg-white/90 dark:bg-slate-900/90 backdrop-blur border-b border-slate-200 dark:border-slate-800 px-4 md:px-8 flex items-center justify-between gap-3">
+          <div className="flex items-center gap-3 min-w-0">
+            <div className="md:hidden flex items-center gap-2">
+              <BrandLogo size={30} />
+              <span className="font-bold text-base">Kendra</span>
             </div>
-            <span className="font-bold">LifeOS</span>
-          </div>
-
-          <div className="hidden md:block text-sm text-slate-500 dark:text-slate-400">
-            Welcome back, <span className="font-medium text-slate-900 dark:text-slate-100">{user?.name}</span>
+            <div className="hidden md:flex items-center gap-3 min-w-0">
+              <h2 className="font-semibold text-base text-slate-900 dark:text-slate-100 truncate">
+                {pageTitle}
+              </h2>
+            </div>
           </div>
 
           <div className="flex items-center gap-2">
             <button
+              type="button"
+              onClick={() => setCommandPaletteOpen(true)}
+              aria-label="Open command palette (Ctrl+K)"
+              className="hidden sm:inline-flex items-center gap-2 px-3 py-1.5 rounded-lg border border-slate-200 dark:border-slate-700 bg-slate-50 dark:bg-slate-800/70 text-xs font-medium text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
+            >
+              <Search className="w-3.5 h-3.5" />
+              <span>Search</span>
+              <kbd className="px-1.5 py-0.5 rounded bg-white dark:bg-slate-900 border border-slate-200 dark:border-slate-700 text-[11px] font-mono">
+                Ctrl+K
+              </kbd>
+            </button>
+
+            <button
+              type="button"
               onClick={() => setQuickAddOpen(true)}
-              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium shadow-sm transition-colors"
+              className="inline-flex items-center gap-1.5 px-3 py-1.5 rounded-lg bg-brand-600 hover:bg-brand-700 text-white text-sm font-medium shadow-sm transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <Plus className="w-4 h-4" />
               <span>Quick Add</span>
             </button>
 
             <button
+              type="button"
               onClick={toggleTheme}
-              aria-label="Toggle theme"
-              className="p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label="Toggle color theme"
+              title="Toggle color theme"
+              className="p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               {theme === 'dark' ? <Sun className="w-4 h-4" /> : <Moon className="w-4 h-4" />}
             </button>
 
             <button
+              type="button"
               onClick={() => setNotifOpen(true)}
-              aria-label="Notifications"
-              className="relative p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
+              aria-label={`Notifications (${unreadCount} unread)`}
+              title={`Notifications (${unreadCount} unread)`}
+              className="relative p-2 rounded-lg text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500"
             >
               <Bell className="w-4 h-4" />
               {unreadCount > 0 && (
-                <span className="absolute top-1 right-1 w-2 h-2 rounded-full bg-rose-500" />
+                <span className="absolute -top-0.5 -right-0.5 min-w-[18px] h-[18px] px-1 rounded-full bg-rose-600 text-white text-[11px] font-bold flex items-center justify-center leading-none">
+                  {unreadCount > 9 ? '9+' : unreadCount}
+                </span>
               )}
             </button>
-
-            <NavLink
-              to="/settings"
-              className="md:hidden p-2 rounded-lg text-slate-600 dark:text-slate-300 hover:bg-slate-100 dark:hover:bg-slate-800"
-              aria-label="Settings"
-            >
-              <Settings className="w-4 h-4" />
-            </NavLink>
           </div>
         </header>
 
         <main className="flex-1 p-4 md:p-8 max-w-7xl w-full mx-auto">
           <Outlet />
         </main>
+
+        <footer className="border-t border-slate-200 dark:border-slate-800 px-4 md:px-8 py-4 text-xs text-slate-600 dark:text-slate-400 flex flex-wrap items-center justify-between gap-2 max-w-7xl w-full mx-auto">
+          <span>
+            Kendra provides general wellness & personal productivity insights only — not medical,
+            legal, or financial advice.
+          </span>
+          <NavLink to="/insights" className="text-brand-700 dark:text-brand-300 hover:underline font-medium">
+            Privacy & AI controls
+          </NavLink>
+        </footer>
       </div>
 
       {/* Mobile Bottom Navigation */}
       <nav
-        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-around py-2"
+        className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-around py-1.5"
         aria-label="Mobile navigation"
       >
-        {MOBILE_NAV.map((item) => {
+        {MOBILE_PRIMARY.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -217,8 +375,10 @@ export function Layout() {
               to={item.to}
               end={item.end}
               className={({ isActive }) =>
-                `flex flex-col items-center gap-0.5 text-[11px] font-medium px-2 py-1 ${
-                  isActive ? 'text-brand-600 dark:text-brand-400' : 'text-slate-500 dark:text-slate-400'
+                `flex flex-col items-center gap-0.5 text-xs font-medium px-2 py-1 rounded-lg ${
+                  isActive
+                    ? 'text-brand-600 dark:text-brand-400'
+                    : 'text-slate-600 dark:text-slate-300'
                 }`
               }
             >
@@ -227,12 +387,89 @@ export function Layout() {
             </NavLink>
           );
         })}
+        <button
+          type="button"
+          onClick={() => setMobileMenuOpen(true)}
+          aria-label="Open all sections menu"
+          className="flex flex-col items-center gap-0.5 text-xs font-medium px-2 py-1 text-slate-600 dark:text-slate-300"
+        >
+          <Menu className="w-5 h-5" />
+          <span>More</span>
+        </button>
       </nav>
+
+      {/* Mobile More Drawer */}
+      {mobileMenuOpen && (
+        <div
+          className="md:hidden fixed inset-0 z-50 bg-black/50 flex justify-end"
+          onClick={() => setMobileMenuOpen(false)}
+        >
+          <div
+            className="w-72 bg-white dark:bg-slate-900 h-full p-4 flex flex-col justify-between overflow-y-auto"
+            onClick={(e) => e.stopPropagation()}
+          >
+            <div className="space-y-4">
+              <div className="flex items-center justify-between pb-3 border-b border-slate-200 dark:border-slate-800">
+                <div className="flex items-center gap-2 font-bold">
+                  <BrandLogo size={28} />
+                  <span>Kendra</span>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setMobileMenuOpen(false)}
+                  aria-label="Close menu"
+                  className="p-1.5 rounded-lg hover:bg-slate-100 dark:hover:bg-slate-800"
+                >
+                  <X className="w-4 h-4" />
+                </button>
+              </div>
+              {NAV_GROUPS.map((group) => (
+                <div key={group.title} className="space-y-1">
+                  <div className="text-xs font-semibold uppercase tracking-wider text-slate-500 px-2">
+                    {group.title}
+                  </div>
+                  {group.items.map((item) => {
+                    const Icon = item.icon;
+                    return (
+                      <NavLink
+                        key={item.to}
+                        to={item.to}
+                        end={item.end}
+                        onClick={() => setMobileMenuOpen(false)}
+                        className="flex items-center gap-3 px-3 py-2 rounded-lg text-sm font-medium text-slate-700 dark:text-slate-200 hover:bg-slate-100 dark:hover:bg-slate-800"
+                      >
+                        <Icon className="w-4 h-4" />
+                        <span>{item.label}</span>
+                      </NavLink>
+                    );
+                  })}
+                </div>
+              ))}
+            </div>
+            <button
+              type="button"
+              onClick={handleLogout}
+              className="mt-4 w-full flex items-center justify-center gap-2 py-2.5 rounded-lg border border-slate-200 dark:border-slate-700 text-sm font-medium text-rose-600"
+            >
+              <LogOut className="w-4 h-4" /> Sign Out
+            </button>
+          </div>
+        </div>
+      )}
 
       {/* Notification Drawer */}
       {notifOpen && (
-        <div className="fixed inset-0 z-50 flex justify-end bg-black/40">
-          <div className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-xl flex flex-col">
+        <div
+          className="fixed inset-0 z-50 flex justify-end bg-black/40"
+          role="dialog"
+          aria-modal="true"
+          aria-label="Notifications"
+          onClick={() => setNotifOpen(false)}
+        >
+          <div
+            className="w-full max-w-md bg-white dark:bg-slate-900 h-full shadow-xl flex flex-col"
+            onClick={(e) => e.stopPropagation()}
+          >
             <div className="p-4 border-b border-slate-200 dark:border-slate-800 flex items-center justify-between">
               <div className="font-semibold flex items-center gap-2">
                 <Bell className="w-4 h-4 text-brand-600" />
@@ -241,15 +478,18 @@ export function Layout() {
               <div className="flex items-center gap-2">
                 {unreadCount > 0 && (
                   <button
+                    type="button"
                     onClick={() => markAllRead.mutate()}
-                    className="text-xs text-brand-600 hover:underline"
+                    className="text-xs text-brand-600 dark:text-brand-400 hover:underline font-medium"
                   >
                     Mark all read
                   </button>
                 )}
                 <button
+                  type="button"
                   onClick={() => setNotifOpen(false)}
-                  className="p-1 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
+                  aria-label="Close notifications"
+                  className="p-1.5 rounded hover:bg-slate-100 dark:hover:bg-slate-800"
                 >
                   <X className="w-4 h-4" />
                 </button>
@@ -257,14 +497,16 @@ export function Layout() {
             </div>
             <div className="flex-1 overflow-y-auto p-4 space-y-3">
               {notifications.length === 0 ? (
-                <p className="text-sm text-slate-500 text-center py-8">No notifications yet.</p>
+                <p className="text-sm text-slate-600 dark:text-slate-300 text-center py-8">
+                  No notifications yet.
+                </p>
               ) : (
                 notifications.map((n) => (
                   <div
                     key={n.id}
                     className={`p-3 rounded-lg border ${
                       n.readAt
-                        ? 'border-slate-200 dark:border-slate-800 opacity-75'
+                        ? 'border-slate-200 dark:border-slate-800 opacity-80'
                         : 'border-brand-200 bg-brand-50/40 dark:border-brand-800 dark:bg-brand-950/30'
                     }`}
                   >
@@ -272,15 +514,17 @@ export function Layout() {
                       <div className="font-medium text-sm">{n.title}</div>
                       {!n.readAt && (
                         <button
+                          type="button"
                           onClick={() => markRead.mutate(n.id)}
-                          className="text-brand-600 hover:text-brand-700 p-0.5"
+                          className="text-brand-600 hover:text-brand-700 p-1"
+                          aria-label="Mark notification as read"
                           title="Mark read"
                         >
                           <Check className="w-4 h-4" />
                         </button>
                       )}
                     </div>
-                    <p className="text-xs text-slate-600 dark:text-slate-400 mt-1">{n.body}</p>
+                    <p className="text-xs text-slate-600 dark:text-slate-300 mt-1">{n.body}</p>
                   </div>
                 ))
               )}
@@ -290,6 +534,8 @@ export function Layout() {
       )}
 
       <QuickAddModal />
+      <CommandPalette />
+      <ToastBanner />
     </div>
   );
 }

@@ -1,6 +1,6 @@
-# LifeOS – Your Personal Command Center
+# Kendra – Your Personal Command Center
 
-Built from [LifeOS – Business Requirements Document (BRD).docx](./LifeOS%20–%20Business%20Requirements%20Document%20(BRD).docx) using **React 18 + Vite + Tailwind CSS + TypeScript** on the front end and **Node.js 20 LTS + Express + Prisma + MySQL (MariaDB 11.4)** on the back end.
+Built from [LifeOS – Business Requirements Document (BRD).docx](./LifeOS%20–%20Business%20Requirements%20Document%20(BRD).docx) using **React 18 + Vite + Tailwind CSS + TypeScript** on the front end and **Node.js 20 LTS + Express + Prisma + PostgreSQL** on the back end.
 
 ## Implemented Modules
 - **Auth & Privacy**: Registration, email verification, JWT access + rotating refresh tokens, password reset, full JSON/CSV data export, permanent account deletion.

@@ -8,6 +8,7 @@ import { asyncHandler } from '../middleware/errorHandler';
 import { authRateLimiter } from '../middleware/rateLimit';
 import { validateBody } from '../middleware/validate';
 import * as authService from '../services/auth.service';
+import { invalidateDashboardCache } from '../services/dashboard.service';
 
 export const authRouter = Router();
 export const meRouter = Router();
@@ -235,6 +236,7 @@ meRouter.patch(
         settings: true,
       },
     });
+    invalidateDashboardCache(userId);
     res.json({ success: true, data: updated });
   })
 );

@@ -2,7 +2,7 @@ import type { CapacitorConfig } from '@capacitor/cli';
 
 const config: CapacitorConfig = {
   appId: 'app.lifeos.commandcenter',
-  appName: 'LifeOS',
+  appName: 'Kendra',
   webDir: 'dist',
   server: {
     androidScheme: 'https',

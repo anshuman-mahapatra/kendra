@@ -256,7 +256,8 @@ async function main() {
     data: {
       userId: user.id,
       refType: 'BILL',
-      title: 'Electricity & Broadband bill due',
+      title: 'Electricity & Broadband bill',
+      amount: 2450,
       remindAt: new Date(Date.now() + 2 * 86400000),
       channel: 'BOTH',
     },
@@ -266,8 +267,8 @@ async function main() {
     data: {
       userId: user.id,
       type: 'SYSTEM',
-      title: 'Welcome to LifeOS Command Center',
-      body: 'Your demo workspace is populated. Explore your Life Score, habits, budgets, encrypted journal, and weekly review.',
+      title: 'Welcome to Kendra Command Center',
+      body: 'Your workspace is ready. Review your Life Score, check in on habits, and track priorities in one place.',
     },
   });
 

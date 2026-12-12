@@ -4,7 +4,7 @@ export function formatCurrency(amount: number | string, currency = 'INR', locale
     return new Intl.NumberFormat(locale || 'en-IN', {
       style: 'currency',
       currency: currency || 'INR',
-      maximumFractionDigits: 2,
+      maximumFractionDigits: num % 1 === 0 ? 0 : 2,
     }).format(Number.isFinite(num) ? num : 0);
   } catch {
     return `${currency} ${Number(num || 0).toFixed(2)}`;
@@ -15,7 +15,24 @@ export function formatShortDate(dateInput: string | Date | null | undefined): st
   if (!dateInput) return '—';
   const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
   if (Number.isNaN(d.getTime())) return '—';
-  return d.toLocaleDateString(undefined, { month: 'short', day: 'numeric', year: 'numeric' });
+  return d.toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' });
+}
+
+export function formatRelativeDate(dateInput: string | Date | null | undefined): string {
+  if (!dateInput) return '—';
+  const d = typeof dateInput === 'string' ? new Date(dateInput) : dateInput;
+  if (Number.isNaN(d.getTime())) return '—';
+
+  const now = new Date();
+  const startToday = new Date(now.getFullYear(), now.getMonth(), now.getDate()).getTime();
+  const startTarget = new Date(d.getFullYear(), d.getMonth(), d.getDate()).getTime();
+  const diffDays = Math.round((startTarget - startToday) / 86400000);
+
+  if (diffDays === 0) return 'today';
+  if (diffDays === 1) return 'tomorrow';
+  if (diffDays === -1) return 'yesterday';
+  if (diffDays > 1) return `in ${diffDays} days`;
+  return `${Math.abs(diffDays)} days overdue`;
 }
 
 export function todayISO(): string {

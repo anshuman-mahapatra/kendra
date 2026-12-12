@@ -15,6 +15,16 @@ import { processDueReminders } from '../services/notifications.service';
 
 export const coreRouter = Router();
 coreRouter.use(requireAuth);
+coreRouter.use((req: AuthenticatedRequest, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.on('finish', () => {
+      if (req.user?.id && res.statusCode < 400) {
+        dashboardService.invalidateDashboardCache(req.user.id);
+      }
+    });
+  }
+  next();
+});
 
 // Dashboard
 coreRouter.get(
@@ -298,6 +308,7 @@ coreRouter.post(
   validateBody(
     z.object({
       title: z.string().min(1).max(200),
+      amount: z.number().nonnegative().nullable().optional(),
       remindAt: z.string(),
       refType: z.enum(['TASK', 'HABIT', 'DOCUMENT', 'BILL', 'CUSTOM']).default('CUSTOM'),
       channel: z.enum(['IN_APP', 'EMAIL', 'BOTH']).default('BOTH'),
@@ -308,6 +319,7 @@ coreRouter.post(
       data: {
         userId: req.user!.id,
         title: req.body.title,
+        amount: req.body.amount ?? null,
         remindAt: new Date(req.body.remindAt),
         refType: req.body.refType,
         channel: req.body.channel,
@@ -315,5 +327,27 @@ coreRouter.post(
     });
     await processDueReminders();
     res.status(201).json({ success: true, data: reminder });
+  })
+);
+
+coreRouter.post(
+  '/reminders/:id/complete',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const updated = await prisma.reminder.updateMany({
+      where: { id: String(req.params.id), userId: req.user!.id },
+      data: { completedAt: new Date(), sentAt: new Date() },
+    });
+    res.json({ success: true, data: updated });
+  })
+);
+
+coreRouter.post(
+  '/reminders/:id/reopen',
+  asyncHandler(async (req: AuthenticatedRequest, res) => {
+    const updated = await prisma.reminder.updateMany({
+      where: { id: String(req.params.id), userId: req.user!.id },
+      data: { completedAt: null },
+    });
+    res.json({ success: true, data: updated });
   })
 );

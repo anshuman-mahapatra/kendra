@@ -389,15 +389,17 @@ model Document {
 }
 
 model Reminder {
-  id        String    @id @default(cuid())
-  userId    String    @map("user_id")
-  refType   String    @map("ref_type") // TASK | HABIT | DOCUMENT | BILL | CUSTOM
-  refId     String?   @map("ref_id")
-  title     String
-  remindAt  DateTime  @map("remind_at")
-  channel   String    @default("BOTH") // IN_APP | EMAIL | BOTH
-  sentAt    DateTime? @map("sent_at")
-  createdAt DateTime  @default(now()) @map("created_at")
+  id          String    @id @default(cuid())
+  userId      String    @map("user_id")
+  refType     String    @map("ref_type") // TASK | HABIT | DOCUMENT | BILL | CUSTOM
+  refId       String?   @map("ref_id")
+  title       String
+  amount      Decimal?  @db.Decimal(14, 2)
+  remindAt    DateTime  @map("remind_at")
+  channel     String    @default("BOTH") // IN_APP | EMAIL | BOTH
+  sentAt      DateTime? @map("sent_at")
+  completedAt DateTime? @map("completed_at")
+  createdAt   DateTime  @default(now()) @map("created_at")
 
   user User @relation(fields: [userId], references: [id], onDelete: Cascade)
 

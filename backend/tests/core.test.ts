@@ -57,6 +57,31 @@ describe('Habit streak logic (non-judgmental rest days)', () => {
 
     expect(stats.currentStreak).toBe(1);
   });
+
+  it('computes accurate completion rate based on habit age rather than always dividing by 30', () => {
+    const today = new Date();
+    today.setUTCHours(0, 0, 0, 0);
+    const createdAt = new Date(today);
+    createdAt.setUTCDate(today.getUTCDate() - 5); // 6-day-old habit
+    const day = (offset: number) => {
+      const d = new Date(today);
+      d.setUTCDate(today.getUTCDate() - offset);
+      return d;
+    };
+
+    const stats = computeHabitStats(
+      [
+        { logDate: day(1), status: 'DONE' },
+        { logDate: day(2), status: 'DONE' },
+        { logDate: day(3), status: 'DONE' },
+        { logDate: day(4), status: 'DONE' },
+        { logDate: day(5), status: 'DONE' },
+      ],
+      createdAt
+    );
+
+    expect(stats.completionRate).toBe(83);
+  });
 });
 
 describe('Quiet hours logic', () => {

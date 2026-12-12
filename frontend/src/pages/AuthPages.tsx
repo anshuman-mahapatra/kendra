@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { BrandLogo } from '../components/BrandLogo';
 import { apiFetch } from '../lib/api';
 import { useAppStore, UserProfile } from '../store/useAppStore';
 
@@ -39,12 +40,10 @@ export function LoginPage() {
     <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm">
         <div className="flex items-center gap-3 mb-6">
-          <div className="w-10 h-10 rounded-xl bg-brand-600 text-white flex items-center justify-center font-bold text-lg">
-            L
-          </div>
+          <BrandLogo size={40} />
           <div>
-            <h1 className="text-xl font-bold">Sign in to LifeOS</h1>
-            <p className="text-xs text-slate-500">Your Personal Command Center</p>
+            <h1 className="text-xl font-bold">Sign in to Kendra</h1>
+            <p className="text-xs text-slate-600 dark:text-slate-300">Your Personal Command Center</p>
           </div>
         </div>
 
@@ -144,8 +143,8 @@ export function RegisterPage() {
   return (
     <div className="min-h-screen flex items-center justify-center bg-slate-50 dark:bg-slate-950 p-4">
       <div className="w-full max-w-md bg-white dark:bg-slate-900 rounded-2xl border border-slate-200 dark:border-slate-800 p-8 shadow-sm">
-        <h1 className="text-xl font-bold mb-1">Create your LifeOS account</h1>
-        <p className="text-xs text-slate-500 mb-6">Get your Command Center ready in under 5 minutes.</p>
+        <h1 className="text-xl font-bold mb-1">Create your Kendra account</h1>
+        <p className="text-xs text-slate-600 dark:text-slate-300 mb-6">Get your Command Center ready in under 5 minutes.</p>
 
         <form onSubmit={handleSubmit} className="space-y-4">
           <div>

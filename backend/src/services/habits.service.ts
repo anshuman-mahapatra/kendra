@@ -11,7 +11,8 @@ function toDateStr(d: Date): string {
  * REST days do NOT break the streak (non-judgmental habit tracking per FR-HAB-02).
  */
 export function computeHabitStats(
-  logs: Array<{ logDate: Date; status: 'DONE' | 'REST' | 'SKIPPED' }>
+  logs: Array<{ logDate: Date; status: 'DONE' | 'REST' | 'SKIPPED' }>,
+  createdAt?: Date
 ) {
   const map = new Map<string, 'DONE' | 'REST' | 'SKIPPED'>();
   for (const log of logs) {
@@ -64,18 +65,22 @@ export function computeHabitStats(
     prevDate = cur;
   }
 
-  // 30-day completion rate (DONE / active days excluding REST)
+  // Completion rate over active window (up to 30 days, or days since habit creation)
+  const createdDays = createdAt
+    ? Math.max(1, Math.floor((today.getTime() - createdAt.getTime()) / 86400000) + 1)
+    : 30;
+  const windowDays = Math.min(30, Math.max(logs.length > 0 ? Math.min(30, logs.length + 1) : 1, createdDays));
   let done30 = 0;
   let rest30 = 0;
-  for (let i = 0; i < 30; i++) {
+  for (let i = 0; i < windowDays; i++) {
     const d = new Date(today);
     d.setUTCDate(today.getUTCDate() - i);
     const status = map.get(toDateStr(d));
     if (status === 'DONE') done30++;
     else if (status === 'REST') rest30++;
   }
-  const denom = Math.max(1, 30 - rest30);
-  const completionRate = Math.round((done30 / denom) * 100);
+  const denom = Math.max(1, windowDays - rest30);
+  const completionRate = Math.min(100, Math.round((done30 / denom) * 100));
 
   return {
     currentStreak,
@@ -103,7 +108,7 @@ export async function listHabits(userId: string) {
 
   return habits.map((habit) => ({
     ...habit,
-    stats: computeHabitStats(habit.logs),
+    stats: computeHabitStats(habit.logs, habit.createdAt),
   }));
 }
 

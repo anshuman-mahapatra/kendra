@@ -8,9 +8,20 @@ import * as financeService from '../services/finance.service';
 import * as healthService from '../services/health.service';
 import * as journalService from '../services/journal.service';
 import * as documentsService from '../services/documents.service';
+import { invalidateDashboardCache } from '../services/dashboard.service';
 
 export const modulesRouter = Router();
 modulesRouter.use(requireAuth);
+modulesRouter.use((req: AuthenticatedRequest, res, next) => {
+  if (req.method !== 'GET' && req.method !== 'HEAD') {
+    res.on('finish', () => {
+      if (req.user?.id && res.statusCode < 400) {
+        invalidateDashboardCache(req.user.id);
+      }
+    });
+  }
+  next();
+});
 
 const upload = multer({
   storage: multer.memoryStorage(),
