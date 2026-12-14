@@ -1,6 +1,7 @@
 import React, { useEffect, useState } from 'react';
 import { Link, NavLink, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useQuery, useMutation, useQueryClient } from '@tanstack/react-query';
+import { Capacitor } from '@capacitor/core';
 import {
   LayoutDashboard,
   Target,
@@ -45,6 +46,7 @@ interface NavItem {
   moduleKey?: string;
   icon: React.ComponentType<{ className?: string }>;
   end?: boolean;
+  apkOnly?: boolean;
   badgeKey?: 'openTasks' | 'dueHabits' | 'expiringDocs' | 'inboxUntriaged' | 'openIncidents';
 }
 
@@ -53,7 +55,7 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
     title: 'Plan',
     items: [
       { to: '/', label: 'Dashboard', moduleKey: 'dashboard', icon: LayoutDashboard, end: true },
-      { to: '/planner', label: 'Planner & Reminders', moduleKey: 'dashboard', icon: CalendarClock },
+      { to: '/planner', label: 'Planner & Reminders', moduleKey: 'dashboard', icon: CalendarClock, apkOnly: true },
       { to: '/inbox', label: 'Life Inbox', moduleKey: 'inbox', icon: Inbox, badgeKey: 'inboxUntriaged' },
       { to: '/focus', label: 'Focus Mode', moduleKey: 'focus', icon: Timer },
       { to: '/goals', label: 'Goals', moduleKey: 'goals', icon: Target },
@@ -86,9 +88,16 @@ const NAV_GROUPS: Array<{ title: string; items: NavItem[] }> = [
   },
 ];
 
-const MOBILE_PRIMARY = [
+const MOBILE_PRIMARY_APK = [
   { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
   { to: '/planner', label: 'Planner', icon: CalendarClock },
+  { to: '/focus', label: 'Focus', icon: Timer },
+  { to: '/inbox', label: 'Inbox', icon: Inbox },
+];
+
+const MOBILE_PRIMARY_WEB = [
+  { to: '/', label: 'Home', icon: LayoutDashboard, end: true },
+  { to: '/tasks', label: 'Tasks', icon: CheckSquare },
   { to: '/focus', label: 'Focus', icon: Timer },
   { to: '/inbox', label: 'Inbox', icon: Inbox },
 ];
@@ -152,9 +161,13 @@ export function Layout() {
   const location = useLocation();
   const qc = useQueryClient();
 
-  const isModuleVisible = (moduleKey?: string) => {
-    if (!moduleKey || user?.role === 'ADMIN' || !user?.allowedModules) return true;
-    return user.allowedModules.includes(moduleKey);
+  const isNativeApk = Capacitor.isNativePlatform();
+  const mobilePrimary = isNativeApk ? MOBILE_PRIMARY_APK : MOBILE_PRIMARY_WEB;
+
+  const isNavItemVisible = (item: NavItem) => {
+    if (item.apkOnly && !isNativeApk) return false;
+    if (!item.moduleKey || user?.role === 'ADMIN' || !user?.allowedModules) return true;
+    return user.allowedModules.includes(item.moduleKey);
   };
 
   useEffect(() => {
@@ -272,7 +285,7 @@ export function Layout() {
               )}
               <div className="space-y-0.5">
                 {group.items
-                  .filter((item) => isModuleVisible(item.moduleKey))
+                  .filter(isNavItemVisible)
                   .map((item) => {
                   const Icon = item.icon;
                   const badge = item.badgeKey && counts ? counts[item.badgeKey] : 0;
@@ -443,7 +456,7 @@ export function Layout() {
         className="md:hidden fixed bottom-0 inset-x-0 z-20 bg-white dark:bg-slate-900 border-t border-slate-200 dark:border-slate-800 flex justify-around py-1.5"
         aria-label="Mobile navigation"
       >
-        {MOBILE_PRIMARY.map((item) => {
+        {mobilePrimary.map((item) => {
           const Icon = item.icon;
           return (
             <NavLink
@@ -510,7 +523,7 @@ export function Layout() {
                     {group.title}
                   </div>
                   {group.items
-                    .filter((item) => isModuleVisible(item.moduleKey))
+                    .filter(isNavItemVisible)
                     .map((item) => {
                       const Icon = item.icon;
                     return (
