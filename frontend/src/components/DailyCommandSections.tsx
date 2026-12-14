@@ -1,7 +1,6 @@
 import React, { useState } from 'react';
 import { Link } from 'react-router-dom';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import { Capacitor } from '@capacitor/core';
 import {
   Check,
   Flame,
@@ -121,8 +120,6 @@ const PRIORITY_STYLE: Record<string, string> = {
   MEDIUM: 'bg-slate-100 text-slate-700 dark:bg-slate-800 dark:text-slate-300',
   LOW: 'bg-slate-100 text-slate-600 dark:bg-slate-800 dark:text-slate-400',
 };
-
-const SHORT_WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'] as const;
 
 export function DailyCommandSections({
   data,
@@ -657,16 +654,13 @@ export function DailyCommandSections({
                               : d.status === 'SKIPPED'
                                 ? 'bg-rose-300 text-rose-950'
                                 : 'bg-slate-100 dark:bg-slate-800 text-slate-500 dark:text-slate-400';
-                        const weekdayText = Capacitor.isNativePlatform()
-                          ? d.dayLabel
-                          : SHORT_WEEKDAYS[new Date(`${d.date}T00:00:00Z`).getUTCDay()];
                         return (
                           <div
                             key={d.date}
                             title={`${d.date}: ${d.status || 'Pending'}`}
                             className={`py-1 rounded text-center text-[11px] font-medium ${cls}`}
                           >
-                            {weekdayText}
+                            {d.dayLabel}
                           </div>
                         );
                       })}
