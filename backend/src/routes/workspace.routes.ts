@@ -450,9 +450,13 @@ workspaceRouter.patch(
     z.object({
       backupStatus: z.enum(['OK', 'PENDING', 'FAILED']).optional(),
       status: z.enum(['HEALTHY', 'DEGRADED', 'MAINTENANCE']).optional(),
+      environment: z.string().min(1).max(40).optional(),
+      sslExpiresAt: z.string().nullable().optional(),
+      notes: z.string().max(1000).nullable().optional(),
     })
   ),
   asyncHandler(async (req: AuthenticatedRequest, res) => {
+    assertNoSecrets([req.body.notes]);
     const updated = await prisma.devOpsResource.updateMany({
       where: { id: String(req.params.id), userId: req.user!.id },
       data: {
@@ -463,6 +467,15 @@ workspaceRouter.patch(
             }
           : {}),
         ...(req.body.status !== undefined ? { status: req.body.status } : {}),
+        ...(req.body.environment !== undefined ? { environment: req.body.environment } : {}),
+        ...(req.body.sslExpiresAt !== undefined
+          ? {
+              sslExpiresAt: req.body.sslExpiresAt
+                ? new Date(`${req.body.sslExpiresAt.slice(0, 10)}T00:00:00Z`)
+                : null,
+            }
+          : {}),
+        ...(req.body.notes !== undefined ? { notes: req.body.notes || null } : {}),
       },
     });
     res.json({ success: true, data: updated });
@@ -517,13 +530,26 @@ workspaceRouter.post(
 
 workspaceRouter.patch(
   '/devops/incidents/:id',
-  validateBody(z.object({ status: z.enum(['OPEN', 'INVESTIGATING', 'RESOLVED']) })),
+  validateBody(
+    z.object({
+      status: z.enum(['OPEN', 'INVESTIGATING', 'RESOLVED']).optional(),
+      severity: z.enum(['LOW', 'MEDIUM', 'HIGH', 'CRITICAL']).optional(),
+      summary: z.string().max(1000).nullable().optional(),
+    })
+  ),
   asyncHandler(async (req: AuthenticatedRequest, res) => {
+    assertNoSecrets([req.body.summary]);
     const updated = await prisma.devOpsIncident.updateMany({
       where: { id: String(req.params.id), userId: req.user!.id },
       data: {
-        status: req.body.status,
-        resolvedAt: req.body.status === 'RESOLVED' ? new Date() : null,
+        ...(req.body.status !== undefined
+          ? {
+              status: req.body.status,
+              resolvedAt: req.body.status === 'RESOLVED' ? new Date() : null,
+            }
+          : {}),
+        ...(req.body.severity !== undefined ? { severity: req.body.severity } : {}),
+        ...(req.body.summary !== undefined ? { summary: req.body.summary || null } : {}),
       },
     });
     res.json({ success: true, data: updated });
